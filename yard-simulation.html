@@ -1,0 +1,1509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Santos Yard — Truck Flow Explainer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #0e1620;
+      --fog: #8b97a3;
+      --water-deep: #062832;
+      --sodium: #f0a202;
+      --sodium-dim: #c48402;
+      --danger: #e24a2c;
+      --idle: #3d8bfd;
+      --ok: #2bb673;
+      --yard: #c9a24a;
+      --panel: rgba(14, 22, 32, 0.78);
+      --glass: rgba(255, 255, 255, 0.06);
+      --line: rgba(255, 255, 255, 0.12);
+      --text: #f2f4f6;
+      --text-dim: #a8b3be;
+      --font-display: "Bricolage Grotesque", Georgia, serif;
+      --font-body: "Figtree", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      color: var(--text);
+      font-family: var(--font-body);
+      background: var(--water-deep);
+    }
+    .backdrop {
+      position: fixed; inset: 0; z-index: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 70% 110%, rgba(240,162,2,0.12), transparent 55%),
+        linear-gradient(165deg, #0b3342 0%, #071c26 45%, #0a1218 100%);
+    }
+    .app {
+      position: relative; z-index: 1;
+      max-width: 1280px; margin: 0 auto;
+      padding: 1rem 1rem 1.25rem;
+      display: grid; gap: 0.75rem;
+      grid-template-rows: auto auto auto 1fr auto;
+      min-height: 100%;
+    }
+    header { display: flex; align-items: baseline; }
+    .brand {
+      font-family: var(--font-display); font-weight: 800;
+      font-size: clamp(1.9rem, 4.4vw, 2.9rem);
+      letter-spacing: -0.03em; margin: 0; line-height: 1.05;
+    }
+    .brand span { color: var(--sodium); }
+    .tagline { margin: 0.3rem 0 0; color: var(--text-dim); font-size: 0.92rem; max-width: 40rem; }
+    .mode-switch {
+      display: flex; padding: 4px; background: var(--panel);
+      border: 1px solid var(--line); border-radius: 12px;
+    }
+    .mode-switch button {
+      border: 0; background: transparent; color: var(--text-dim);
+      font: 600 0.9rem var(--font-body); padding: 0.55rem 1rem;
+      border-radius: 9px; cursor: pointer;
+    }
+    .mode-switch button.on { background: var(--sodium); color: var(--ink); }
+
+    /* Pipeline legend */
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.4rem;
+    }
+    @media (max-width: 800px) { .pipeline { grid-template-columns: 1fr 1fr; } }
+    .pipe-step {
+      background: var(--panel); border: 1px solid var(--line);
+      border-radius: 12px; padding: 0.55rem 0.65rem;
+    }
+    .pipe-step .n {
+      font-size: 0.65rem; font-weight: 800; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--sodium);
+    }
+    .pipe-step .t { font-weight: 700; font-size: 0.86rem; margin-top: 0.15rem; }
+    .pipe-step .v {
+      font-family: var(--font-display); font-weight: 800;
+      font-size: 1.15rem; margin-top: 0.2rem; color: #fff;
+    }
+    .pipe-step.active { border-color: rgba(240,162,2,0.55); box-shadow: 0 0 0 1px rgba(240,162,2,0.2); }
+
+    .map-wrap {
+      position: relative; border-radius: 18px; overflow: hidden;
+      border: 1px solid var(--line);
+      background: linear-gradient(180deg, #123847, #0c2a36);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.35);
+    }
+    .map-wrap svg { display: block; width: 100%; height: auto; min-height: 300px; }
+    .zone-label {
+      font-family: var(--font-display); font-weight: 700; font-size: 12px;
+      letter-spacing: 0.08em; text-transform: uppercase; fill: rgba(255,255,255,0.55);
+    }
+    .zone-stat { font-family: var(--font-body); font-weight: 800; font-size: 17px; fill: #fff; }
+    .zone-sub { font-family: var(--font-body); font-size: 10px; fill: rgba(255,255,255,0.55); }
+    .cap-fog { transition: opacity 0.55s ease; }
+    .cap-fog.hidden { opacity: 0; pointer-events: none; }
+
+    .hud {
+      position: absolute; top: 0.75rem; left: 0.75rem; right: 0.75rem;
+      display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: space-between;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      padding: 0.4rem 0.7rem; background: var(--panel);
+      border: 1px solid var(--line); border-radius: 999px;
+      backdrop-filter: blur(12px); font-size: 0.82rem; font-weight: 600;
+    }
+    .pill b { color: var(--sodium); font-family: var(--font-display); }
+    .pill.warn { border-color: rgba(226,74,44,0.45); }
+
+    /* Supply vs demand */
+    .balance {
+      position: absolute; left: 50%; bottom: 0.75rem; transform: translateX(-50%);
+      width: min(520px, 92%);
+      background: var(--panel); border: 1px solid var(--line);
+      border-radius: 14px; padding: 0.65rem 0.8rem; backdrop-filter: blur(12px);
+    }
+    .balance .title {
+      font-size: 0.68rem; font-weight: 800; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--text-dim); margin-bottom: 0.35rem;
+    }
+    .bal-row { display: grid; grid-template-columns: 4.5rem 1fr 3.5rem; gap: 0.4rem; align-items: center; margin: 0.28rem 0; font-size: 0.82rem; font-weight: 600; }
+    .bal-track { height: 10px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; }
+    .bal-fill { height: 100%; border-radius: 999px; transition: width 0.45s ease; }
+    .bal-fill.supply { background: var(--yard); }
+    .bal-fill.demand { background: var(--ok); }
+    .bal-note { font-size: 0.78rem; color: var(--text-dim); margin-top: 0.35rem; }
+    .bal-note strong { color: var(--text); }
+
+
+    /* Rules card, shown before the simulator */
+    .rules {
+      background: var(--panel); border: 1px solid var(--line);
+      border-radius: 16px; padding: 1rem 1.1rem; backdrop-filter: blur(14px);
+    }
+    .rules-head { display: flex; gap: 0.8rem; align-items: flex-start; }
+    .rules-head h2 {
+      font-family: var(--font-display); font-size: 1.2rem; margin: 0 0 0.25rem;
+    }
+    .rules-head p { margin: 0; color: var(--text-dim); font-size: 0.9rem; }
+    .rule-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 0.6rem; margin: 0.9rem 0 0.75rem;
+    }
+    @media (max-width: 800px) { .rule-grid { grid-template-columns: 1fr; } }
+    .rule {
+      background: var(--glass); border: 1px solid var(--line);
+      border-radius: 12px; padding: 0.7rem 0.8rem;
+    }
+    .rule.bad-few  { border-left: 3px solid var(--idle); }
+    .rule.bad-many { border-left: 3px solid var(--danger); }
+    .rule.neutral  { border-left: 3px solid var(--yard); }
+    .rule-t { font-weight: 700; font-size: 0.95rem; margin-top: 0.3rem; }
+    .rule-c {
+      font-family: var(--font-display); font-weight: 800;
+      font-size: 1.5rem; margin: 0.15rem 0 0.3rem; color: var(--sodium);
+    }
+    .rule-c small {
+      display: block; font-family: var(--font-body); font-size: 0.72rem;
+      font-weight: 600; color: var(--text-dim);
+    }
+    .rule p { margin: 0; font-size: 0.83rem; color: var(--text-dim); line-height: 1.4; }
+    .rules-foot {
+      display: flex; gap: 0.6rem; align-items: flex-start;
+      font-size: 0.87rem; color: var(--text-dim);
+      border-top: 1px solid var(--line); padding-top: 0.7rem;
+    }
+    .rules-foot strong { color: var(--text); }
+    /* The SVG scales with its box, so below ~980px the type would shrink past
+       readable. Floor it there and let the wrapper scroll instead. */
+    .diagram-wrap { overflow-x: auto; margin-top: 0.9rem; }
+    .diagram, .chart { display: block; width: 100%; min-width: 980px; height: auto; }
+    .diagram-note {
+      margin: 0.5rem 0 0; font-size: 0.83rem; color: var(--text-dim);
+      border-top: 1px solid var(--line); padding-top: 0.55rem;
+    }
+    .diagram-note strong { color: var(--text); }
+
+    .cta {
+      margin-top: 0.9rem; padding: 0.9rem 1rem;
+      border: 1px solid rgba(43,182,115,0.45); border-radius: 14px;
+      background: linear-gradient(180deg, rgba(43,182,115,0.10), rgba(43,182,115,0.02));
+    }
+    .cta-head { display: flex; gap: 0.8rem; align-items: flex-start; }
+    .cta-head h3 { margin: 0 0 0.25rem; font-family: var(--font-display); font-size: 1.05rem; }
+    .cta-head p { margin: 0; font-size: 0.88rem; color: var(--text-dim); line-height: 1.5; }
+    .cta-head strong, .cta-foot strong { color: var(--text); }
+    .cta-foot { margin: 0.5rem 0 0; font-size: 0.86rem; color: var(--text-dim); }
+
+
+    /* Lucide icons, inlined so the page needs no network */
+    .ico { display: inline-flex; flex: 0 0 auto; color: var(--sodium); vertical-align: -0.18em; }
+    .ico svg { width: 18px; height: 18px; }
+    .ico.lg svg { width: 26px; height: 26px; }
+    .story ul li { display: flex; gap: 0.5rem; align-items: flex-start; }
+
+    .deck { display: block; }
+    .manual {
+      background: var(--panel); border: 1px solid var(--line);
+      border-radius: 16px; padding: 1rem 1.1rem; backdrop-filter: blur(14px);
+    }
+    /* The stage is wide and the controls are narrow, so pair them instead of
+       stacking: the whole simulation then fits on one screen. */
+    .manual-grid {
+      display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+      gap: 0.75rem; align-items: stretch; margin-top: 0.9rem;
+    }
+    @media (max-width: 1000px) { .manual-grid { grid-template-columns: 1fr; } }
+    .manual-panel {
+      display: flex; flex-direction: column; gap: 0.55rem; height: 100%;
+      background: var(--glass); border: 1px solid var(--line);
+      border-radius: 14px; padding: 0.85rem 0.9rem;
+    }
+    .manual-panel .admit-ui { margin: 0; }
+    .manual-panel .cost-strip { margin: auto 0 0; }
+    .manual-stage { display: flex; flex-direction: column; }
+    .manual-stage .pipeline { margin-top: 0.6rem; grid-template-columns: repeat(5, 1fr); }
+    .manual-stage .pipe-step { padding: 0.4rem 0.5rem; }
+    .manual-stage .pipe-step .v { font-size: 1rem; }
+    .manual-stage .pipe-step .t { font-size: 0.76rem; }
+
+    .console, .story, section.console {
+      background: var(--panel); border: 1px solid var(--line);
+      border-radius: 16px; padding: 1rem 1.1rem; backdrop-filter: blur(14px);
+    }
+    .phase {
+      font-size: 0.7rem; font-weight: 800; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--sodium); margin: 0 0 0.3rem;
+    }
+    .console h2, .story h2 {
+      font-family: var(--font-display); font-size: 1.2rem; margin: 0 0 0.35rem;
+    }
+    .console p, .story p { margin: 0 0 0.75rem; color: var(--text-dim); font-size: 0.9rem; }
+
+    .admit-ui { display: flex; align-items: center; gap: 0.75rem; margin: 0.4rem 0 0.9rem; }
+    .admit-ui button.step {
+      width: 48px; height: 48px; border-radius: 12px; border: 1px solid var(--line);
+      background: var(--glass); color: var(--text); font-size: 1.4rem; font-weight: 700; cursor: pointer;
+    }
+    .admit-ui button.step:disabled { opacity: 0.35; cursor: not-allowed; }
+    .admit-num {
+      flex: 1; text-align: center; font-family: var(--font-display); font-weight: 800;
+      font-size: clamp(2.2rem, 5vw, 3.2rem); color: var(--sodium); line-height: 1;
+    }
+    .admit-num small {
+      display: block; font-family: var(--font-body); font-size: 0.78rem;
+      font-weight: 600; color: var(--text-dim); margin-top: 0.25rem;
+    }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 0.5rem;
+      align-items: center; margin-bottom: 0.6rem;
+    }
+    .controls select {
+      padding: 0.55rem 0.7rem; border-radius: 10px; border: 1px solid var(--line);
+      background: var(--glass); color: var(--text);
+      font: 600 0.88rem var(--font-body); cursor: pointer;
+    }
+    .controls select option { background: #0e1620; color: var(--text); }
+    .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; font-size: 0.8rem; color: var(--text-dim); }
+    .lg-item {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      background: none; border: 0; padding: 0.15rem 0; cursor: pointer;
+      color: var(--text-dim); font: inherit;
+    }
+    .lg-item.static { cursor: default; }
+    .lg-item.off { opacity: 0.35; text-decoration: line-through; }
+    .lg-item:not(.static):hover { color: var(--text); }
+    .lg-item i { width: 12px; height: 3px; border-radius: 2px; }
+    .lg-item i.band { height: 10px; background: rgba(255,255,255,0.18); }
+    .hint-inline { font-size: 0.8rem; color: var(--text-dim); }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .actions button {
+      border: 0; border-radius: 11px; font: 700 0.9rem var(--font-body);
+      padding: 0.65rem 1rem; cursor: pointer;
+    }
+    .actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-go { background: var(--sodium); color: var(--ink); flex: 1; min-width: 140px; }
+    .btn-ghost { background: var(--glass); color: var(--text); border: 1px solid var(--line) !important; }
+    .btn-race { background: linear-gradient(135deg, #1a6b82, #0f4a5c); color: #fff; }
+
+    .timeline { display: flex; gap: 4px; margin-top: 0.85rem; }
+    .day-dot {
+      flex: 1; min-width: 14px; height: 26px; border-radius: 6px;
+      background: rgba(255,255,255,0.06);
+    }
+    .day-dot.done { background: rgba(43,182,115,0.35); }
+    .day-dot.now { background: var(--sodium); }
+    .day-dot.bad { background: rgba(226,74,44,0.5); }
+    .day-dot.idle-heavy { background: rgba(61,139,253,0.5); }
+
+    /* The verdict for the day is the one line the player is waiting for, so it
+       gets a pointer and reads as a callout instead of another grey box. */
+    .mismatch {
+      position: relative; margin-top: 0.8rem; padding: 0.7rem 0.8rem; border-radius: 12px;
+      font-size: 0.88rem; font-weight: 600; line-height: 1.4;
+      border: 1px solid var(--line); background: rgba(0,0,0,0.28);
+    }
+    .mismatch::before {
+      content: ""; position: absolute; top: -7px; left: 26px;
+      width: 12px; height: 12px; transform: rotate(45deg);
+      background: inherit; border-left: 1px solid; border-top: 1px solid;
+      border-color: inherit;
+    }
+    .mismatch.short { border-color: rgba(61,139,253,0.55); background: rgba(61,139,253,0.14); color: #cfe3ff; }
+    .mismatch.over { border-color: rgba(226,74,44,0.55); background: rgba(226,74,44,0.14); color: #ffd0c6; }
+    .mismatch.ok { border-color: rgba(43,182,115,0.45); background: rgba(43,182,115,0.12); color: #c8f0da; }
+    .mismatch b { font-family: var(--font-display); }
+
+    .cost-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.45rem; margin-top: 0.8rem; }
+    .cost-cell {
+      background: rgba(0,0,0,0.25); border-radius: 10px; padding: 0.5rem 0.55rem;
+      border: 1px solid var(--line);
+    }
+    .cost-cell .k { font-size: 0.65rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); }
+    .cost-cell .v { font-family: var(--font-display); font-weight: 800; font-size: 1rem; margin-top: 0.15rem; }
+    .cost-cell .hint { font-size: 0.68rem; color: var(--text-dim); margin-top: 0.15rem; line-height: 1.25; }
+    .cost-cell.idle .v { color: var(--idle); }
+    .cost-cell.overflow .v { color: var(--danger); }
+    .cost-cell.queue .v { color: var(--yard); }
+
+    .equation {
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.75rem; line-height: 1.55;
+      background: rgba(0,0,0,0.28); border-radius: 10px; padding: 0.65rem 0.75rem;
+      color: #d7e2ea; margin: 0.55rem 0; border: 1px solid var(--line);
+    }
+    .story ul { margin: 0.35rem 0 0; padding: 0 0 0 1.1rem; color: var(--text-dim); font-size: 0.86rem; }
+    .story li { margin: 0.22rem 0; }
+    .story li strong { color: var(--text); }
+    .race-board { margin-top: 0.8rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; }
+    .race-card {
+      border-radius: 12px; padding: 0.65rem 0.7rem; background: rgba(0,0,0,0.28);
+      border: 1px solid var(--line);
+    }
+    .race-card.win { border-color: rgba(43,182,115,0.65); background: rgba(43,182,115,0.12); }
+    .race-card .lbl { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); }
+    .race-card .amt { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; margin-top: 0.15rem; }
+
+    .toast {
+      position: absolute; left: 50%; top: 3.2rem; transform: translateX(-50%) translateY(-8px);
+      opacity: 0; background: var(--ink); color: #fff; border: 1px solid var(--line);
+      padding: 0.6rem 0.95rem; border-radius: 12px; font-weight: 600; font-size: 0.88rem;
+      pointer-events: none; transition: opacity 0.3s, transform 0.3s; z-index: 5; max-width: 92%; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    footer { text-align: center; color: var(--fog); font-size: 0.78rem; }
+    footer a { color: var(--sodium-dim); }
+  </style>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+  <div class="app">
+    <header>
+      <h1 class="brand">Santos yard · <span>truck supply control tower</span></h1>
+    </header>
+
+
+    <section class="rules complication">
+      <div class="rules-head">
+        <span class="ico lg" data-ico="eye-off"></span>
+        <div>
+          <h2>The catch: today's capacity is unknown</h2>
+          <p>You set the gate in the morning. What the terminal can actually take is revealed only afterwards, and it moves like this.</p>
+        </div>
+      </div>
+
+      <div class="diagram-wrap">
+        <svg class="chart" viewBox="0 0 1200 195" role="img"
+             aria-label="Daily throughput at the Port of Santos through 2025, ranging from 113 to 3,626 units a day around a mean of 1,793.">
+          <defs>
+            <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f0a202" stop-opacity="0.34"/>
+              <stop offset="100%" stop-color="#f0a202" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <g font-family="Figtree,sans-serif">
+            <rect x="1160.1" y="10" width="19.6" height="158" fill="rgba(226,74,44,0.16)"/>
+            <line x1="8" y1="93.5" x2="1196" y2="93.5"
+                  stroke="rgba(255,255,255,0.28)" stroke-dasharray="4 4"/>
+            <text x="1196" y="88" text-anchor="end"
+                  fill="rgba(255,255,255,0.45)" font-size="12">average 1,793/day</text>
+            <path d="M8.0,120.9 L11.3,105.8 L14.5,127.1 L17.8,127.7 L21.1,108.8 L24.3,113.4 L27.6,114.2 L30.8,113.0 L34.1,117.0 L37.4,114.0 L40.6,114.2 L43.9,110.8 L47.2,128.1 L50.4,125.8 L53.7,126.5 L57.0,117.8 L60.2,145.8 L63.5,145.9 L66.7,127.0 L70.0,134.5 L73.3,135.4 L76.5,140.3 L79.8,137.8 L83.1,145.9 L86.3,136.9 L89.6,133.9 L92.9,131.5 L96.1,137.9 L99.4,137.9 L102.6,135.3 L105.9,124.7 L109.2,132.4 L112.4,131.0 L115.7,116.2 L119.0,115.0 L122.2,109.7 L125.5,111.2 L128.8,95.4 L132.0,98.1 L135.3,79.2 L138.5,89.7 L141.8,90.0 L145.1,102.3 L148.3,82.7 L151.6,85.5 L154.9,82.4 L158.1,85.3 L161.4,83.3 L164.7,82.7 L167.9,82.1 L171.2,76.4 L174.5,75.4 L177.7,60.0 L181.0,67.1 L184.2,66.4 L187.5,71.5 L190.8,57.5 L194.0,60.3 L197.3,59.8 L200.6,64.7 L203.8,54.6 L207.1,54.1 L210.4,47.0 L213.6,49.5 L216.9,49.5 L220.1,56.4 L223.4,46.8 L226.7,55.9 L229.9,72.9 L233.2,73.6 L236.5,74.9 L239.7,64.1 L243.0,60.2 L246.3,66.3 L249.5,70.1 L252.8,64.5 L256.0,73.3 L259.3,84.5 L262.6,68.5 L265.8,70.7 L269.1,60.6 L272.4,55.1 L275.6,71.0 L278.9,74.9 L282.2,88.3 L285.4,70.6 L288.7,75.4 L291.9,66.0 L295.2,65.8 L298.5,73.1 L301.7,64.9 L305.0,64.5 L308.3,71.0 L311.5,71.0 L314.8,80.4 L318.1,83.8 L321.3,89.2 L324.6,82.1 L327.8,88.1 L331.1,86.7 L334.4,76.1 L337.6,65.7 L340.9,77.4 L344.2,71.6 L347.4,73.4 L350.7,73.1 L354.0,86.0 L357.2,88.8 L360.5,102.9 L363.7,106.3 L367.0,108.0 L370.3,100.1 L373.5,84.6 L376.8,91.7 L380.1,96.9 L383.3,87.2 L386.6,76.5 L389.9,81.6 L393.1,82.4 L396.4,89.5 L399.6,87.0 L402.9,99.3 L406.2,88.3 L409.4,100.9 L412.7,87.0 L416.0,81.3 L419.2,74.5 L422.5,78.5 L425.8,79.7 L429.0,81.1 L432.3,84.3 L435.5,77.2 L438.8,66.0 L442.1,84.9 L445.3,76.9 L448.6,80.3 L451.9,84.5 L455.1,87.7 L458.4,90.9 L461.7,81.9 L464.9,68.0 L468.2,80.4 L471.5,80.4 L474.7,86.8 L478.0,90.6 L481.2,76.4 L484.5,61.3 L487.8,87.4 L491.0,93.4 L494.3,100.8 L497.6,105.1 L500.8,97.4 L504.1,102.7 L507.4,94.9 L510.6,105.6 L513.9,110.5 L517.1,101.5 L520.4,103.0 L523.7,108.4 L526.9,92.2 L530.2,78.1 L533.5,93.4 L536.7,95.0 L540.0,88.2 L543.3,86.8 L546.5,74.2 L549.8,85.5 L553.0,86.8 L556.3,82.8 L559.6,86.4 L562.8,102.0 L566.1,90.9 L569.4,89.6 L572.6,90.9 L575.9,84.6 L579.2,69.5 L582.4,83.1 L585.7,61.2 L588.9,55.5 L592.2,58.9 L595.5,63.4 L598.7,87.5 L602.0,109.8 L605.3,137.4 L608.5,125.8 L611.8,126.7 L615.1,124.4 L618.3,91.4 L621.6,93.9 L624.8,78.4 L628.1,109.3 L631.4,100.1 L634.6,101.0 L637.9,97.7 L641.2,104.8 L644.4,65.0 L647.7,53.4 L651.0,59.8 L654.2,70.6 L657.5,71.0 L660.7,29.0 L664.0,17.2 L667.3,50.5 L670.5,54.4 L673.8,38.0 L677.1,64.1 L680.3,71.3 L683.6,81.8 L686.9,95.9 L690.1,98.0 L693.4,49.6 L696.6,35.5 L699.9,76.6 L703.2,95.3 L706.4,79.9 L709.7,67.6 L713.0,54.6 L716.2,63.6 L719.5,66.1 L722.8,83.8 L726.0,63.4 L729.3,83.9 L732.5,85.4 L735.8,74.4 L739.1,59.9 L742.3,53.9 L745.6,69.3 L748.9,65.5 L752.1,70.2 L755.4,85.1 L758.7,90.3 L761.9,105.5 L765.2,85.0 L768.5,62.1 L771.7,82.8 L775.0,83.8 L778.2,81.7 L781.5,89.1 L784.8,93.2 L788.0,93.6 L791.3,80.9 L794.6,74.2 L797.8,65.6 L801.1,81.2 L804.4,79.6 L807.6,77.7 L810.9,66.2 L814.1,78.6 L817.4,98.9 L820.7,111.5 L823.9,98.8 L827.2,94.0 L830.5,98.1 L833.7,102.8 L837.0,93.0 L840.3,94.3 L843.5,96.4 L846.8,85.6 L850.0,99.1 L853.3,102.8 L856.6,116.8 L859.8,104.1 L863.1,96.6 L866.4,108.5 L869.6,112.2 L872.9,116.9 L876.2,105.0 L879.4,106.2 L882.7,105.0 L885.9,100.2 L889.2,110.2 L892.5,106.3 L895.7,93.9 L899.0,89.5 L902.3,91.8 L905.5,97.3 L908.8,98.3 L912.1,100.8 L915.3,87.4 L918.6,75.9 L921.8,75.9 L925.1,92.8 L928.4,107.8 L931.6,82.6 L934.9,97.4 L938.2,109.7 L941.4,110.0 L944.7,95.3 L948.0,91.5 L951.2,49.6 L954.5,99.6 L957.7,95.8 L961.0,119.5 L964.3,118.4 L967.5,100.9 L970.8,97.1 L974.1,125.5 L977.3,130.8 L980.6,115.9 L983.9,115.9 L987.1,98.6 L990.4,119.7 L993.6,127.5 L996.9,121.0 L1000.2,125.2 L1003.4,136.4 L1006.7,102.8 L1010.0,104.2 L1013.2,93.2 L1016.5,125.6 L1019.8,108.7 L1023.0,119.8 L1026.3,111.5 L1029.5,108.0 L1032.8,86.3 L1036.1,86.9 L1039.3,94.6 L1042.6,86.7 L1045.9,94.8 L1049.1,100.7 L1052.4,102.1 L1055.7,101.1 L1058.9,103.3 L1062.2,103.1 L1065.5,103.6 L1068.7,103.0 L1072.0,103.4 L1075.2,122.1 L1078.5,92.4 L1081.8,98.1 L1085.0,92.8 L1088.3,125.5 L1091.6,118.1 L1094.8,120.4 L1098.1,123.3 L1101.4,116.1 L1104.6,83.8 L1107.9,148.1 L1111.1,119.2 L1114.4,100.1 L1117.7,113.9 L1120.9,115.4 L1124.2,119.4 L1127.5,127.6 L1130.7,122.4 L1134.0,116.7 L1137.3,116.8 L1140.5,128.0 L1143.8,126.8 L1147.0,95.3 L1150.3,159.7 L1153.6,131.3 L1156.8,121.2 L1160.1,149.7 L1163.4,153.8 L1166.6,155.1 L1169.9,163.3 L1173.2,158.1 L1176.4,150.1 L1179.7,141.4 L1182.9,126.1 L1186.2,97.1 L1189.5,83.1 L1192.7,94.2 L1196.0,88.8 L1196.0,168.0 L8.0,168.0 Z" fill="url(#fade)"/>
+            <path d="M8.0,120.9 L11.3,105.8 L14.5,127.1 L17.8,127.7 L21.1,108.8 L24.3,113.4 L27.6,114.2 L30.8,113.0 L34.1,117.0 L37.4,114.0 L40.6,114.2 L43.9,110.8 L47.2,128.1 L50.4,125.8 L53.7,126.5 L57.0,117.8 L60.2,145.8 L63.5,145.9 L66.7,127.0 L70.0,134.5 L73.3,135.4 L76.5,140.3 L79.8,137.8 L83.1,145.9 L86.3,136.9 L89.6,133.9 L92.9,131.5 L96.1,137.9 L99.4,137.9 L102.6,135.3 L105.9,124.7 L109.2,132.4 L112.4,131.0 L115.7,116.2 L119.0,115.0 L122.2,109.7 L125.5,111.2 L128.8,95.4 L132.0,98.1 L135.3,79.2 L138.5,89.7 L141.8,90.0 L145.1,102.3 L148.3,82.7 L151.6,85.5 L154.9,82.4 L158.1,85.3 L161.4,83.3 L164.7,82.7 L167.9,82.1 L171.2,76.4 L174.5,75.4 L177.7,60.0 L181.0,67.1 L184.2,66.4 L187.5,71.5 L190.8,57.5 L194.0,60.3 L197.3,59.8 L200.6,64.7 L203.8,54.6 L207.1,54.1 L210.4,47.0 L213.6,49.5 L216.9,49.5 L220.1,56.4 L223.4,46.8 L226.7,55.9 L229.9,72.9 L233.2,73.6 L236.5,74.9 L239.7,64.1 L243.0,60.2 L246.3,66.3 L249.5,70.1 L252.8,64.5 L256.0,73.3 L259.3,84.5 L262.6,68.5 L265.8,70.7 L269.1,60.6 L272.4,55.1 L275.6,71.0 L278.9,74.9 L282.2,88.3 L285.4,70.6 L288.7,75.4 L291.9,66.0 L295.2,65.8 L298.5,73.1 L301.7,64.9 L305.0,64.5 L308.3,71.0 L311.5,71.0 L314.8,80.4 L318.1,83.8 L321.3,89.2 L324.6,82.1 L327.8,88.1 L331.1,86.7 L334.4,76.1 L337.6,65.7 L340.9,77.4 L344.2,71.6 L347.4,73.4 L350.7,73.1 L354.0,86.0 L357.2,88.8 L360.5,102.9 L363.7,106.3 L367.0,108.0 L370.3,100.1 L373.5,84.6 L376.8,91.7 L380.1,96.9 L383.3,87.2 L386.6,76.5 L389.9,81.6 L393.1,82.4 L396.4,89.5 L399.6,87.0 L402.9,99.3 L406.2,88.3 L409.4,100.9 L412.7,87.0 L416.0,81.3 L419.2,74.5 L422.5,78.5 L425.8,79.7 L429.0,81.1 L432.3,84.3 L435.5,77.2 L438.8,66.0 L442.1,84.9 L445.3,76.9 L448.6,80.3 L451.9,84.5 L455.1,87.7 L458.4,90.9 L461.7,81.9 L464.9,68.0 L468.2,80.4 L471.5,80.4 L474.7,86.8 L478.0,90.6 L481.2,76.4 L484.5,61.3 L487.8,87.4 L491.0,93.4 L494.3,100.8 L497.6,105.1 L500.8,97.4 L504.1,102.7 L507.4,94.9 L510.6,105.6 L513.9,110.5 L517.1,101.5 L520.4,103.0 L523.7,108.4 L526.9,92.2 L530.2,78.1 L533.5,93.4 L536.7,95.0 L540.0,88.2 L543.3,86.8 L546.5,74.2 L549.8,85.5 L553.0,86.8 L556.3,82.8 L559.6,86.4 L562.8,102.0 L566.1,90.9 L569.4,89.6 L572.6,90.9 L575.9,84.6 L579.2,69.5 L582.4,83.1 L585.7,61.2 L588.9,55.5 L592.2,58.9 L595.5,63.4 L598.7,87.5 L602.0,109.8 L605.3,137.4 L608.5,125.8 L611.8,126.7 L615.1,124.4 L618.3,91.4 L621.6,93.9 L624.8,78.4 L628.1,109.3 L631.4,100.1 L634.6,101.0 L637.9,97.7 L641.2,104.8 L644.4,65.0 L647.7,53.4 L651.0,59.8 L654.2,70.6 L657.5,71.0 L660.7,29.0 L664.0,17.2 L667.3,50.5 L670.5,54.4 L673.8,38.0 L677.1,64.1 L680.3,71.3 L683.6,81.8 L686.9,95.9 L690.1,98.0 L693.4,49.6 L696.6,35.5 L699.9,76.6 L703.2,95.3 L706.4,79.9 L709.7,67.6 L713.0,54.6 L716.2,63.6 L719.5,66.1 L722.8,83.8 L726.0,63.4 L729.3,83.9 L732.5,85.4 L735.8,74.4 L739.1,59.9 L742.3,53.9 L745.6,69.3 L748.9,65.5 L752.1,70.2 L755.4,85.1 L758.7,90.3 L761.9,105.5 L765.2,85.0 L768.5,62.1 L771.7,82.8 L775.0,83.8 L778.2,81.7 L781.5,89.1 L784.8,93.2 L788.0,93.6 L791.3,80.9 L794.6,74.2 L797.8,65.6 L801.1,81.2 L804.4,79.6 L807.6,77.7 L810.9,66.2 L814.1,78.6 L817.4,98.9 L820.7,111.5 L823.9,98.8 L827.2,94.0 L830.5,98.1 L833.7,102.8 L837.0,93.0 L840.3,94.3 L843.5,96.4 L846.8,85.6 L850.0,99.1 L853.3,102.8 L856.6,116.8 L859.8,104.1 L863.1,96.6 L866.4,108.5 L869.6,112.2 L872.9,116.9 L876.2,105.0 L879.4,106.2 L882.7,105.0 L885.9,100.2 L889.2,110.2 L892.5,106.3 L895.7,93.9 L899.0,89.5 L902.3,91.8 L905.5,97.3 L908.8,98.3 L912.1,100.8 L915.3,87.4 L918.6,75.9 L921.8,75.9 L925.1,92.8 L928.4,107.8 L931.6,82.6 L934.9,97.4 L938.2,109.7 L941.4,110.0 L944.7,95.3 L948.0,91.5 L951.2,49.6 L954.5,99.6 L957.7,95.8 L961.0,119.5 L964.3,118.4 L967.5,100.9 L970.8,97.1 L974.1,125.5 L977.3,130.8 L980.6,115.9 L983.9,115.9 L987.1,98.6 L990.4,119.7 L993.6,127.5 L996.9,121.0 L1000.2,125.2 L1003.4,136.4 L1006.7,102.8 L1010.0,104.2 L1013.2,93.2 L1016.5,125.6 L1019.8,108.7 L1023.0,119.8 L1026.3,111.5 L1029.5,108.0 L1032.8,86.3 L1036.1,86.9 L1039.3,94.6 L1042.6,86.7 L1045.9,94.8 L1049.1,100.7 L1052.4,102.1 L1055.7,101.1 L1058.9,103.3 L1062.2,103.1 L1065.5,103.6 L1068.7,103.0 L1072.0,103.4 L1075.2,122.1 L1078.5,92.4 L1081.8,98.1 L1085.0,92.8 L1088.3,125.5 L1091.6,118.1 L1094.8,120.4 L1098.1,123.3 L1101.4,116.1 L1104.6,83.8 L1107.9,148.1 L1111.1,119.2 L1114.4,100.1 L1117.7,113.9 L1120.9,115.4 L1124.2,119.4 L1127.5,127.6 L1130.7,122.4 L1134.0,116.7 L1137.3,116.8 L1140.5,128.0 L1143.8,126.8 L1147.0,95.3 L1150.3,159.7 L1153.6,131.3 L1156.8,121.2 L1160.1,149.7 L1163.4,153.8 L1166.6,155.1 L1169.9,163.3 L1173.2,158.1 L1176.4,150.1 L1179.7,141.4 L1182.9,126.1 L1186.2,97.1 L1189.5,83.1 L1192.7,94.2 L1196.0,88.8" fill="none" stroke="#f0a202" stroke-width="1.2"
+                  stroke-linejoin="round"/>
+            <text x="1196" y="24" text-anchor="end" fill="#e24a2c"
+                  font-size="12" font-weight="700">worst week: 359/day</text>
+
+            <!-- peak: 21 Jul, 3,626 -->
+            <circle cx="664" cy="17" r="3.5" fill="#2bb673" stroke="#0b2b1e" stroke-width="1.5"/>
+            <text x="674" y="14" fill="#2bb673" font-size="12" font-weight="700">peak 3,626</text>
+            <text x="674" y="27" fill="rgba(255,255,255,0.4)" font-size="11">21 Jul</text>
+
+            <!-- trough: 23 Dec, 113 -->
+            <circle cx="1170" cy="163" r="3.5" fill="#e24a2c" stroke="#2b0e0b" stroke-width="1.5"/>
+            <text x="1160" y="153" text-anchor="end" fill="#e24a2c" font-size="12" font-weight="700">low 113</text>
+            <text x="1160" y="166" text-anchor="end" fill="rgba(255,255,255,0.4)" font-size="11">23 Dec</text>
+            <text x="8" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Jan</text>
+            <text x="109" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Feb</text>
+            <text x="201" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Mar</text>
+            <text x="302" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Apr</text>
+            <text x="400" y="184" fill="rgba(255,255,255,0.38)" font-size="12">May</text>
+            <text x="501" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Jun</text>
+            <text x="599" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Jul</text>
+            <text x="700" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Aug</text>
+            <text x="801" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Sep</text>
+            <text x="899" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Oct</text>
+            <text x="1000" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Nov</text>
+            <text x="1098" y="184" fill="rgba(255,255,255,0.38)" font-size="12">Dec</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="rule-grid">
+        <div class="rule bad-few">
+          <span class="ico" data-ico="chevrons-left-right"></span>
+          <div class="rule-t">It swings hard</div>
+          <div class="rule-c">113 – 3,626<small>units in a single day</small></div>
+          <p>Thirty-two times between the quietest and the busiest day of the year.</p>
+        </div>
+        <div class="rule bad-many">
+          <span class="ico" data-ico="link"></span>
+          <div class="rule-t">Bad days cluster</div>
+          <div class="rule-c">59%<small>chance tomorrow is bad too</small></div>
+          <p>A run of weak days is what fills the yard. Isolated ones drain overnight.</p>
+        </div>
+        <div class="rule neutral">
+          <span class="ico" data-ico="calendar"></span>
+          <div class="rule-t">The season is known</div>
+          <div class="rule-c">987 – 2,471<small>normal volume by month</small></div>
+          <p>January is slow and March is busy, and you know that in advance. The daily swing is what you do not.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="rules">
+      <div class="rules-head">
+        <span class="ico lg" data-ico="scale"></span>
+        <div>
+          <h2>Three ways to lose money</h2>
+          <p>You set the gate before you know today's capacity. Both mistakes cost, and they cost differently.</p>
+        </div>
+      </div>
+      <div class="rule-grid">
+        <div class="rule bad-few">
+          <span class="ico" data-ico="trending-down"></span>
+          <div class="rule-t">Let in too few</div>
+          <div class="rule-c">$8,000<small>per empty slot</small></div>
+          <p>The terminal runs out of trucks. This is the expensive mistake.</p>
+        </div>
+        <div class="rule bad-many">
+          <span class="ico" data-ico="triangle-alert"></span>
+          <div class="rule-t">Let in too many</div>
+          <div class="rule-c">$3,000<small>per truck that spills</small></div>
+          <p>The yard parks 1,200 overnight. Anything above that ends up on public roads.</p>
+        </div>
+        <div class="rule neutral">
+          <span class="ico" data-ico="clock"></span>
+          <div class="rule-t">Left in the yard</div>
+          <div class="rule-c">$500<small>per truck overnight</small></div>
+          <p>Cheap. Turning a truck away is free — it comes back another day.</p>
+        </div>
+      </div>
+      <div class="rules-foot">
+        <span class="ico" data-ico="target"></span>
+        <span>Your <strong>supply</strong> is the yard plus whoever you let in. Capacity is revealed only after the gate closes. Where supply lands against it decides what you pay.</span>
+      </div>
+
+      <!-- viewBox width matches the rendered container, so 1 unit = 1 px and the
+           type here lines up with the CSS type around it. Scale: 1 px = 7.4 trucks. -->
+      <div class="diagram-wrap">
+        <svg class="diagram" viewBox="0 0 1200 92" role="img"
+             aria-label="Two outcomes on the same day: supply below capacity leaves 400 idle slots costing 3.2 million; supply above capacity leaves 1,200 overnight and 300 spilling onto public roads, costing 1.5 million.">
+          <g font-family="Figtree,sans-serif">
+  
+            <!-- TOO FEW -->
+            <g>
+              <text x="0" y="11" fill="#3d8bfd" font-size="13" font-weight="700" letter-spacing="0.06em">TOO FEW</text>
+              <rect x="0"   y="20" width="95"  height="22" rx="3" fill="#c9a24a"/>
+              <rect x="95"  y="20" width="202" height="22" rx="3" fill="#f0a202"/>
+              <text x="47"  y="35" text-anchor="middle" fill="#141414" font-size="12" font-weight="700">yard 700</text>
+              <text x="196" y="35" text-anchor="middle" fill="#141414" font-size="12" font-weight="700">let in 1,500</text>
+              <rect x="297" y="20" width="54" height="22" rx="3" fill="rgba(61,139,253,0.3)" stroke="#3d8bfd" stroke-dasharray="3 2"/>
+              <line x1="351" y1="14" x2="351" y2="48" stroke="#2bb673" stroke-width="2"/>
+              <text x="358" y="18" fill="#2bb673" font-size="13" font-weight="700">capacity 2,600</text>
+              <text x="0" y="62" fill="rgba(255,255,255,0.72)" font-size="13">400 slots ran empty<tspan fill="#3d8bfd" font-weight="700"> → $3.2M</tspan></text>
+              <text x="0" y="80" fill="rgba(255,255,255,0.4)" font-size="13">yard emptied, nothing carried over</text>
+            </g>
+  
+            <line x1="610" y1="0" x2="610" y2="86" stroke="rgba(255,255,255,0.12)"/>
+  
+            <!-- TOO MANY -->
+            <g transform="translate(650,0)">
+              <text x="0" y="11" fill="#e24a2c" font-size="13" font-weight="700" letter-spacing="0.06em">TOO MANY</text>
+              <rect x="0"   y="20" width="95"  height="22" rx="3" fill="#c9a24a"/>
+              <rect x="95"  y="20" width="324" height="22" rx="3" fill="#f0a202"/>
+              <text x="47"  y="35" text-anchor="middle" fill="#141414" font-size="12" font-weight="700">yard 700</text>
+              <text x="257" y="35" text-anchor="middle" fill="#141414" font-size="12" font-weight="700">let in 2,400</text>
+              <rect x="216" y="20" width="162" height="22" rx="3" fill="rgba(201,162,74,0.5)" stroke="#c9a24a" stroke-dasharray="3 2"/>
+              <rect x="378" y="20" width="41"  height="22" rx="3" fill="rgba(226,74,44,0.6)"  stroke="#e24a2c"/>
+              <line x1="216" y1="14" x2="216" y2="48" stroke="#2bb673" stroke-width="2"/>
+              <text x="210" y="18" text-anchor="end" fill="#2bb673" font-size="13" font-weight="700">capacity 1,600</text>
+              <text x="0" y="62" fill="rgba(255,255,255,0.72)" font-size="13">1,200 stay overnight<tspan fill="#c9a24a" font-weight="700"> → $600k</tspan></text>
+              <text x="0" y="80" fill="rgba(255,255,255,0.72)" font-size="13">300 spilled onto public roads<tspan fill="#e24a2c" font-weight="700"> → $900k</tspan></text>
+            </g>
+          </g>
+        </svg>
+      </div>
+      <p class="diagram-note">Same day, opposite call. Playing it safe cost <strong>$3.2M</strong> against <strong>$1.5M</strong>.</p>
+
+    </section>
+
+    <section class="manual">
+      <div class="rules-head" style="margin-bottom:0.9rem">
+        <span class="ico lg" data-ico="gamepad-2"></span>
+        <div>
+          <h2>Manual simulation: your turn</h2>
+          <p>Set the gate yourself for seven days. When you finish, your running cost is drawn onto the chart above so you can see where you landed.</p>
+        </div>
+      </div>
+      <div class="manual-grid">
+        <div class="manual-stage">
+        <section class="map-wrap">
+          <div class="hud">
+            <div class="pill">Day <b id="hudDay">1</b> / 7</div>
+            <div class="pill" id="hudPhase">Arrivals landing…</div>
+            <div class="pill" id="hudTotal">Total <b>$0</b></div>
+            <div class="pill">March · normally 2,471/day</div>
+            <div class="pill" id="hudCapState">Capacity state · —</div>
+          </div>
+          <div class="toast" id="toast"></div>
+
+          <svg viewBox="0 0 1100 400" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3a4450"/><stop offset="100%" stop-color="#2a323c"/></linearGradient>
+              <linearGradient id="yard" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c9a24a"/><stop offset="100%" stop-color="#8a6c28"/></linearGradient>
+              <linearGradient id="term" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1f6b4a"/><stop offset="100%" stop-color="#0f3d2b"/></linearGradient>
+            </defs>
+            <rect width="1100" height="400" fill="#0c2f3c"/>
+
+            <!-- 1 Highway -->
+            <rect x="30" y="50" width="150" height="300" rx="14" fill="url(#road)"/>
+            <text class="zone-label" x="48" y="78">1 · Highway</text>
+            <text class="zone-stat" id="svgHwy" x="48" y="108">0</text>
+            <text class="zone-sub" x="48" y="126">waiting outside</text>
+            <text class="zone-sub" id="svgArriv" x="48" y="148">more than we can take</text>
+            <g id="gHwy"></g>
+
+            <!-- 2 Gate queue / decision -->
+            <rect x="200" y="90" width="120" height="220" rx="14" fill="#4a1f18" stroke="#e24a2c" stroke-width="2"/>
+            <text class="zone-label" x="218" y="118">2 · Gate</text>
+            <text class="zone-stat" id="svgAdmit" x="218" y="160">—</text>
+            <text class="zone-sub" x="218" y="180">admit intent</text>
+            <text class="zone-sub" id="svgFree" x="218" y="200">free yard: —</text>
+
+            <!-- 3 Yard -->
+            <rect x="340" y="50" width="240" height="300" rx="16" fill="url(#yard)"/>
+            <text class="zone-label" x="360" y="78" fill="rgba(20,20,20,0.55)">3 · Staging yard</text>
+            <text class="zone-stat" id="svgYard" x="360" y="108" fill="#141414">0 / 1,200</text>
+            <text class="zone-sub" x="360" y="126" fill="rgba(20,20,20,0.55)">supply buffer</text>
+            <g id="gYard"></g>
+
+            <!-- 4 Terminals = DEMAND -->
+            <rect x="600" y="50" width="240" height="300" rx="16" fill="url(#term)"/>
+            <text class="zone-label" x="620" y="78">4 · Terminals</text>
+            <text class="zone-stat" id="svgDemand" x="620" y="108">???</text>
+            <text class="zone-sub" id="svgDemandSub" x="620" y="126">capacity (hidden)</text>
+            <text class="zone-sub" id="svgSupply" x="620" y="148">supply: —</text>
+            <g id="gTerm"></g>
+            <g class="cap-fog" id="capFog">
+              <rect x="600" y="50" width="240" height="300" rx="16" fill="rgba(6,20,28,0.75)"/>
+              <text x="720" y="190" text-anchor="middle" fill="#f0a202" font-family="Bricolage Grotesque,sans-serif" font-size="22" font-weight="800">?</text>
+              <text x="720" y="218" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-family="Figtree,sans-serif" font-size="12">capacity unknown</text>
+            </g>
+
+            <!-- 5 Exit -->
+            <rect x="860" y="50" width="210" height="300" rx="14" fill="url(#road)"/>
+            <text class="zone-label" x="878" y="78">5 · Exit</text>
+            <text class="zone-stat" id="svgExit" x="878" y="108">0</text>
+            <text class="zone-sub" x="878" y="126">back to highway</text>
+            <g id="gExit"></g>
+
+            <!-- flow arrows -->
+            <path d="M180 200 H200" stroke="#f0a202" stroke-width="3" stroke-linecap="round"/>
+            <path d="M320 200 H340" stroke="#f0a202" stroke-width="3" stroke-linecap="round"/>
+            <path d="M580 200 H600" stroke="#2bb673" stroke-width="3" stroke-linecap="round"/>
+            <path d="M840 200 H860" stroke="#3d8bfd" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+
+          <div class="balance">
+            <div class="title">Supply vs capacity</div>
+            <div class="bal-row">
+              <span>Supply</span>
+              <div class="bal-track"><div class="bal-fill supply" id="barSupply" style="width:0%"></div></div>
+              <span id="lblSupply">—</span>
+            </div>
+            <div class="bal-row">
+              <span>Capacity</span>
+              <div class="bal-track"><div class="bal-fill demand" id="barDemand" style="width:0%"></div></div>
+              <span id="lblDemand">???</span>
+            </div>
+            <div class="bal-note" id="balNote">Supply is what you can offer. Capacity is what the terminal can take.</div>
+          </div>
+        </section>
+        <div class="pipeline" id="pipeline">
+          <div class="pipe-step" data-step="0"><div class="n">01</div><div class="t">At the gate</div><div class="v" id="pArrivals">—</div></div>
+          <div class="pipe-step" data-step="1"><div class="n">02</div><div class="t">You decide</div><div class="v" id="pGate">—</div></div>
+          <div class="pipe-step" data-step="2"><div class="n">03</div><div class="t">Let in</div><div class="v" id="pEnter">—</div></div>
+          <div class="pipe-step" data-step="3"><div class="n">04</div><div class="t">Processed</div><div class="v" id="pServe">—</div></div>
+          <div class="pipe-step" data-step="4"><div class="n">05</div><div class="t">Leave</div><div class="v" id="pExit">—</div></div>
+        </div>
+        </div>
+        <div class="manual-panel">
+        <div class="phase" id="phaseEyebrow">Step 1 of 3 · your call</div>
+        <h2 id="consoleTitle">How many do you let in?</h2>
+        <p id="consoleCopy"></p>
+
+        <div class="admit-ui">
+          <button type="button" class="step" id="decAdmit">−</button>
+          <div class="admit-num" id="admitNum">650<small>admit intent</small></div>
+          <button type="button" class="step" id="incAdmit">+</button>
+        </div>
+
+          <span class="hint-inline">Month is set in the comparison above.</span>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn-go" id="btnPrimary">Lock gate</button>
+          <button type="button" class="btn-ghost" id="btnAuto">Auto-play</button>
+          <button type="button" class="btn-ghost" id="btnReset">Reset</button>
+        </div>
+        <div class="timeline" id="timeline"></div>
+        <div class="mismatch" id="mismatch" hidden></div>
+        <div class="cost-strip">
+          <div class="cost-cell idle">
+            <div class="k">Idle · $8,000</div>
+            <div class="v" id="cIdle">$0</div>
+            <div class="hint">Admitted too few</div>
+          </div>
+          <div class="cost-cell overflow">
+            <div class="k">Spilled to roads · $3,000</div>
+            <div class="v" id="cOverflow">$0</div>
+            <div class="hint">Admitted too many to fit</div>
+          </div>
+          <div class="cost-cell queue">
+            <div class="k">Yard overnight · $500</div>
+            <div class="v" id="cQueue">$0</div>
+            <div class="hint">Left in staging</div>
+          </div>
+        </div>
+        </div>
+    </section>
+
+    <section class="rules">
+      <div class="rules-head">
+        <span class="ico lg" data-ico="git-compare"></span>
+        <div>
+          <h2>Basic comparison: three strategies</h2>
+          <p>You have just played one week by hand. Here is how three rules do over the same seven days in March, each averaged across 20,000 simulated weeks and all facing the same capacity.</p>
+        </div>
+      </div>
+
+      <div class="rule-grid">
+        <div class="rule bad-few">
+          <span class="ico" data-ico="minus"></span>
+          <div class="rule-t">1 · Fixed quota</div>
+          <div class="rule-c" id="sFixed">&mdash;<small>trucks a day, always</small></div>
+          <p>The same number every day, whatever the yard holds. This is current practice, and we grid-searched the best possible constant so the comparison is not against a straw man.</p>
+        </div>
+        <div class="rule neutral">
+          <span class="ico" data-ico="activity"></span>
+          <div class="rule-t">2 · State policy</div>
+          <div class="rule-c" id="sPolicy">&mdash;<small>target supply, then top up</small></div>
+          <p>Check the yard first, then let in whatever is missing to reach that target. Fuller yard, fewer trucks admitted.</p>
+        </div>
+        <div class="rule bad-many">
+          <span class="ico" data-ico="brain"></span>
+          <div class="rule-t">3 · Reads the chain</div>
+          <div class="rule-c" id="sCond">&mdash;<small>target moves with yesterday</small></div>
+          <p id="sCondCopy">Same idea, but the target shifts with the capacity state seen yesterday, because yesterday predicts today.</p>
+        </div>
+      </div>
+
+      <div class="controls" style="margin-top:0.8rem">
+        <div class="legend" id="cmpLegend"></div>
+      </div>
+
+      <div class="diagram-wrap">
+        <svg id="cmpChart" class="chart" viewBox="0 0 1200 300" role="img"
+             aria-label="Cumulative cost across seven days for four admission rules."></svg>
+      </div>
+
+      <p class="diagram-note" id="cmpNote">&mdash;</p>
+    </section>
+
+
+
+
+
+
+    <section class="rules">
+      <div class="rules-head">
+        <span class="ico lg" data-ico="route"></span>
+        <div>
+          <h2>Why none of these is the answer</h2>
+          <p>Every rule above throws away something it could have known. Recovering it is the optimisation this study still owes.</p>
+        </div>
+      </div>
+
+      <div class="rule-grid">
+        <div class="rule bad-few">
+          <span class="ico" data-ico="minus"></span>
+          <div class="rule-t">A fixed quota</div>
+          <div class="rule-c" id="nxFixed">&mdash;</div>
+          <p>Blind to the yard. Too low starves the terminal, too high spills, and it commits both mistakes on different days of the same week.</p>
+        </div>
+        <div class="rule neutral">
+          <span class="ico" data-ico="activity"></span>
+          <div class="rule-t">Single-target policy</div>
+          <div class="rule-c" id="nxPolicy">&mdash;</div>
+          <p>Reads the yard, which is most of the gain. But it aims at the same number every day, whatever happened yesterday.</p>
+        </div>
+        <div class="rule bad-many">
+          <span class="ico" data-ico="brain"></span>
+          <div class="rule-t">Reading the chain</div>
+          <div class="rule-c" id="nxCond">&mdash;</div>
+          <p>Yesterday's capacity predicts today's. Using it takes another slice off the bill at no cost.</p>
+        </div>
+      </div>
+
+      <div class="cta">
+        <div class="cta-head">
+          <span class="ico lg" data-ico="brain"></span>
+          <div>
+            <h3>What is still on the table</h3>
+            <p>A manager who knew each day's capacity in advance would pay <strong>nothing at all</strong>: supply exactly that figure, never starve a slot, never spill a truck. That is not a rhetorical flourish, it is what the simulation returns. So every dollar below is the price of <em>not knowing</em>, and shrinking it is the whole job.</p>
+          </div>
+        </div>
+        <div class="diagram-wrap">
+          <svg id="ctaChart" class="chart" viewBox="0 0 1200 220" role="img"
+               aria-label="Seven-day cost falls as each rule uses more information, with perfect foresight at zero."></svg>
+        </div>
+        <p class="cta-foot" id="ctaNote">&mdash;</p>
+      </div>
+    </section>
+
+    <footer>
+      Capacity fitted to the 2025 series. Yard size and 24h operation confirmed by the
+      operator; daily arrivals are an assumption.
+    </footer>
+  </div>
+
+  <script>
+    /* Lucide icons (ISC, lucide.dev), inlined: no CDN, works offline. */
+    const LUCIDE = {
+      scale: '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+      "trending-down": '<path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/>',
+      "triangle-alert": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+      target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+      minus: '<path d="M5 12h14"/>',
+      activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+      flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+      "eye-off": '<path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="m2 2 20 20"/>',
+      "chevrons-left-right": '<path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/>',
+      link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+      calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+      "git-compare": '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>',
+      "gamepad-2": '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>',
+      route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+      brain: '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/>',
+    };
+    document.querySelectorAll("[data-ico]").forEach((el) => {
+      const d = LUCIDE[el.dataset.ico];
+      if (!d) return;
+      el.innerHTML =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" ' +
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+        'stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
+    });
+
+    /* MODELLING DECISION — the gate rule, locked deliberately.
+
+       A truck we refuse at the gate costs ZERO. It waits offsite and enters on a
+       later window or a later day; it is not on the city's roads, so it is not
+       overflow. The price of refusing is paid elsewhere: if we starve the
+       terminal, idle slots cost $8,000 each.
+
+       This is not cosmetic. Charge refused trucks the $3,000 overflow rate and
+       admitting becomes weakly dominant in every state: the worst case of
+       admitting (a truck that does not fit, $3,000) ties the best case of
+       refusing ($3,000), and usually costs $500 or nothing. Under dominance the
+       optimal rule collapses to "admit everyone, always" and there is no policy
+       left to optimise.
+
+       With refusal free there is a genuine interior optimum. Expected one-day
+       cost is minimised at a target SUPPLY, not at maximum admission:
+         March    S* = 3,218   December  S* = 1,522
+       and the optimal action is max(0, S* - yard). In December that means
+       admitting nothing at all once the yard is above ~1,600. A fixed quota
+       cannot express that, which is exactly why a state-dependent rule wins. */
+    const COST = { idle: 8000, overflow: 3000, queue: 500 };
+    const REFUSAL_COST = 0;   // see above; changing this removes the trade-off
+    const HORIZON = 7;
+
+    /* ------------------------------------------------------------------
+       CALIBRATION — capacity comes from the fitted model, not from guesses.
+       Source: data/processed/*.parquet, built by
+       src/simulation/build_capacity_model.py from the 2025 throughput series.
+
+           capacity_t = MONTH_LEVEL[month] x ratio_t
+           ratio_t    = 5-state Markov chain (persistent, not i.i.d.)
+
+       Yard capacity and truck arrivals are NOT calibrated. We have no data on
+       them yet, so they are declared assumptions.
+       ------------------------------------------------------------------ */
+
+    // capacity_seasonality.parquet -> level_mean, Jan..Dec
+    const MONTH_LEVEL = [987, 1937, 2471, 2035, 2021, 1938, 2106, 2189, 1683, 1605, 1496, 1057];
+    const MONTH_NAME = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+    // capacity_states.parquet -> one row per state, worst (0) to best (4)
+    const CAP_STATES = [
+      { label: "Severe",  mean: 0.6540, sd: 0.1660, lo: 0.30,   hi: 0.8150 },
+      { label: "Low",     mean: 0.8993, sd: 0.0426, lo: 0.8150, hi: 0.9572 },
+      { label: "Normal",  mean: 1.0041, sd: 0.0265, lo: 0.9572, hi: 1.0450 },
+      { label: "Good",    mean: 1.0989, sd: 0.0376, lo: 1.0450, hi: 1.1762 },
+      { label: "Surge",   mean: 1.3437, sd: 0.1785, lo: 1.1762, hi: 2.00   },
+    ];
+
+    // capacity_transitions.parquet -> P(tomorrow | today), rows sum to 1
+    const CAP_TRANSITIONS = [
+      [0.589, 0.205, 0.123, 0.055, 0.027],
+      [0.219, 0.342, 0.233, 0.151, 0.055],
+      [0.068, 0.288, 0.260, 0.247, 0.137],
+      [0.055, 0.151, 0.247, 0.329, 0.219],
+      [0.069, 0.014, 0.139, 0.208, 0.569],
+    ];
+
+    // Confirmed by the operator: 1,200 physical slots, gates run 24h. The yard
+    // turns over ~1.5x a day, so this caps the OVERNIGHT stock, not daily entry.
+    const YARD_CAP = 1200;
+
+    const ADMIT_STEP = 50;
+    const ADMIT_MAX = 3200;
+
+    const $ = (id) => document.getElementById(id);
+
+    const S = {
+      // March, not December. December is the most volatile month, but March is
+      // where the 1,200-slot yard is tightest against the flow it must absorb.
+      month: 2,
+      day: 1,
+      phase: "decide", // decide | reveal | settle
+      yard: 700,
+      demand: null,
+      admitIntent: 1500,
+      pathDem: [],
+      pathState: [],
+      idx: 0,
+      last: null,
+      totals: { idle: 0, overflow: 0, queue: 0 },
+      cum: [],          // running cost after each settled day, for the chart above
+      dayFlags: [],
+      auto: null,
+    };
+
+
+    /* ---- Precomputed by src/simulation/precompute_comparison.py: 20,000 simulated
+       weeks per month per rule, all sharing the same capacity paths. ---- */
+    /* ---- Precomputed by simulation/precompute_comparison.py: 20,000 simulated
+       weeks per strategy, all sharing the same capacity paths. ---- */
+    const CMP = {"horizon":7,"paths":20000,"yard_cap":1200,"yard_start":700,"arrival_level":1.4,"cost":{"idle":8000,"spill":3000,"queue":500},"state_labels":["Severe","Low","Normal","Good","Surge"],"months":[{"name":"Jan","level":987,"target":1424,"conditional":[1074,1154,1354,1434,1544],"best_quota":992,"curves":{"fixed":{"mean":[360796,871583,1555167,2309645,3097498,3885976,4676923],"lo":[180500,359450,600000,854500,1124000,1410450,1723950],"hi":[524000,1624550,3170500,4632100,6002550,7286600,8579050]},"policy":{"mean":[273140,567576,857902,1148030,1444514,1734241,2025869],"lo":[107450,250500,424000,611500,809500,1015500,1225500],"hi":[435050,847500,1270000,1689000,2114100,2541600,2955550]},"conditional":{"mean":[273140,527458,776328,1028693,1280218,1530203,1783066],"lo":[107450,260450,417500,575000,735500,896000,1057500],"hi":[435050,736500,1210050,1819000,2325100,2806500,3264750]}}},{"name":"Feb","level":1937,"target":2614,"conditional":[2044,2214,2594,2754,2974],"best_quota":2042,"curves":{"fixed":{"mean":[688767,1984828,3440205,4929789,6436394,7950200,9460220],"lo":[224000,495500,842450,1227500,1683000,2259450,2976850],"hi":[1788300,4708100,7449000,10008000,12483700,14769000,16897000]},"policy":{"mean":[668792,1376729,2073981,2778325,3495711,4207391,4914571],"lo":[167500,435000,733000,1049500,1381000,1742000,2119500],"hi":[1716000,3128000,4275000,5441500,6555850,7583650,8619000]},"conditional":{"mean":[668792,1222554,1765618,2303937,2857304,3402026,3946680],"lo":[167500,462950,738500,1019000,1310500,1615500,1909000],"hi":[1716000,2696000,3652100,4643600,5598200,6609750,7519300]}}},{"name":"Mar","level":2471,"target":3218,"conditional":[2538,2778,3218,3408,3708],"best_quota":2642,"curves":{"fixed":{"mean":[1006151,2764484,4658491,6575368,8490370,10402333,12307396],"lo":[218000,550000,958500,1478950,2146000,2984950,4039500],"hi":[2840000,6504750,9951000,13212400,16156650,19064100,21753050]},"policy":{"mean":[995151,2014288,3036692,4059173,5082460,6099577,7122138],"lo":[186500,487500,827500,1201500,1608500,2036900,2486500],"hi":[2823000,4836000,6647100,8394000,9939000,11508650,12987600]},"conditional":{"mean":[995151,1773825,2538825,3301431,4060359,4807671,5562973],"lo":[186500,526450,861500,1197500,1546500,1900500,2267500],"hi":[2823000,4218100,5500100,6889350,8205100,9535500,10710250]}}},{"name":"Apr","level":2035,"target":2724,"conditional":[2134,2314,2704,2874,3114],"best_quota":2161,"curves":{"fixed":{"mean":[740823,2099096,3644497,5218691,6805164,8396983,9966485],"lo":[233500,508500,858500,1287450,1811450,2428400,3199950],"hi":[1944000,4956000,7902200,10488300,13015500,15458550,17800200]},"policy":{"mean":[724814,1472259,2234364,2994755,3767012,4531341,5287917],"lo":[165000,442000,747000,1080000,1428450,1797500,2189000],"hi":[1920000,3388050,4711050,5985050,7154550,8263500,9376050]},"conditional":{"mean":[724814,1307691,1885957,2466490,3060600,3640321,4212384],"lo":[165000,472500,753500,1049500,1353950,1663500,1969500],"hi":[1920000,2941650,3939650,5050200,6141000,7130500,8055600]}}},{"name":"May","level":2021,"target":2708,"conditional":[2118,2308,2688,2858,3098],"best_quota":2132,"curves":{"fixed":{"mean":[726906,2085320,3612764,5178423,6716987,8267968,9837084],"lo":[227500,495500,843450,1258000,1763000,2376000,3123900],"hi":[1952100,4984300,7896000,10536000,12978600,15403800,17724300]},"policy":{"mean":[706784,1452755,2197272,2948147,3693367,4436890,5191354],"lo":[165500,439500,743500,1078000,1424500,1789000,2171000],"hi":[1860000,3365550,4688550,5874050,7017550,8104550,9174700]},"conditional":{"mean":[706784,1281354,1846563,2418732,2985618,3554745,4125660],"lo":[165500,471950,755000,1046500,1349500,1655500,1966000],"hi":[1860000,2832000,3836650,4885550,5916150,6899000,7833700]}}},{"name":"Jun","level":1938,"target":2615,"conditional":[2045,2215,2595,2755,2975],"best_quota":2042,"curves":{"fixed":{"mean":[697355,1986508,3448407,4939693,6440818,7916855,9385334],"lo":[227450,497000,840500,1250950,1724450,2281500,2950000],"hi":[1800300,4707750,7509250,10056250,12466600,14724050,16884050]},"policy":{"mean":[677250,1372663,2075789,2781320,3491238,4193734,4893059],"lo":[168000,437500,732500,1052950,1389000,1744950,2117950],"hi":[1713300,3093650,4305000,5436650,6533050,7562650,8571100]},"conditional":{"mean":[677250,1214260,1762457,2306914,2851138,3396721,3937168],"lo":[168000,466950,744500,1028500,1316000,1610000,1916500],"hi":[1713300,2625000,3618650,4638100,5679100,6560350,7493600]}}},{"name":"Jul","level":2106,"target":2812,"conditional":[2202,2392,2802,2962,3222],"best_quota":2223,"curves":{"fixed":{"mean":[774000,2216880,3815416,5453974,7076118,8704893,10332305],"lo":[223000,505450,866450,1310500,1847400,2469950,3247400],"hi":[2088000,5280000,8228550,11079200,13647650,16058000,18519000]},"policy":{"mean":[760420,1562672,2362122,3168518,3966906,4762894,5561870],"lo":[167500,453500,773500,1114000,1474450,1850000,2247500],"hi":[2025300,3651200,5007500,6325100,7542150,8735050,9934000]},"conditional":{"mean":[760420,1366193,1963290,2579768,3185763,3780812,4377528],"lo":[167500,485450,778500,1081500,1390000,1704500,2023450],"hi":[2025300,3060500,4093650,5218600,6359550,7392250,8376600]}}},{"name":"Aug","level":2189,"target":2925,"conditional":[2285,2485,2895,3065,3335],"best_quota":2313,"curves":{"fixed":{"mean":[814978,2353710,4062727,5782180,7476850,9157374,10852608],"lo":[219000,515000,887000,1339450,1891400,2550450,3425300],"hi":[2226000,5578200,8742300,11658000,14373100,16972650,19448050]},"policy":{"mean":[800246,1664102,2529882,3393523,4247995,5092574,5938170],"lo":[175000,479500,800500,1159500,1525950,1925500,2361500],"hi":[2160000,3877100,5403350,6761700,8112700,9400500,10521600]},"conditional":{"mean":[800246,1451879,2098282,2741961,3380336,4016830,4647428],"lo":[175000,501450,809450,1126450,1444000,1770500,2099500],"hi":[2160000,3295100,4376650,5597050,6712050,7832500,8818100]}}},{"name":"Sep","level":1683,"target":2303,"conditional":[1813,1943,2263,2393,2583],"best_quota":1749,"curves":{"fixed":{"mean":[561379,1626558,2861269,4153577,5441695,6742070,8054586],"lo":[192500,460500,755000,1103500,1518950,1995850,2540000],"hi":[1305000,3868650,6297050,8544150,10641300,12757600,14646000]},"policy":{"mean":[528883,1097381,1659472,2235175,2799071,3364524,3931017],"lo":[161500,397500,658000,946950,1250500,1565950,1894000],"hi":[1185300,2359000,3283050,4202050,5094050,5900500,6711100]},"conditional":{"mean":[528883,988488,1444530,1905346,2362566,2817349,3269186],"lo":[161500,416500,659000,909000,1164500,1429000,1690500],"hi":[1185300,2015050,2868550,3761250,4643050,5434200,6197100]}}},{"name":"Oct","level":1605,"target":2211,"conditional":[1731,1861,2171,2301,2471],"best_quota":1682,"curves":{"fixed":{"mean":[539023,1534229,2714776,3935616,5156780,6386385,7619554],"lo":[184000,448500,760450,1107000,1525450,1999950,2506950],"hi":[1194000,3601200,5964750,8046200,10040500,11856000,13647000]},"policy":{"mean":[497240,1018728,1543406,2068906,2588741,3111146,3644423],"lo":[162000,373500,627500,914000,1209450,1504950,1822500],"hi":[1053000,2110500,3008550,3832500,4634150,5412500,6147050]},"conditional":{"mean":[497240,926103,1357103,1778892,2202626,2626219,3059529],"lo":[162000,394000,632450,879000,1126000,1382950,1637000],"hi":[1053000,1831100,2618550,3428200,4253600,5021000,5755200]}}},{"name":"Nov","level":1496,"target":2078,"conditional":[1638,1738,2028,2148,2308],"best_quota":1557,"curves":{"fixed":{"mean":[496985,1416424,2526004,3675028,4824230,5982770,7145658],"lo":[175500,441500,741500,1062500,1431950,1833950,2304000],"hi":[1008000,3270000,5478000,7554000,9414350,11243100,12974550]},"policy":{"mean":[446568,918976,1397494,1876474,2349553,2831768,3309482],"lo":[159500,365000,610500,879950,1151000,1438950,1737900],"hi":[840000,1817600,2595500,3319050,4014000,4740300,5441500]},"conditional":{"mean":[446568,835622,1227442,1624296,2011799,2409584,2804174],"lo":[159500,381500,605500,836500,1070500,1305000,1547450],"hi":[840000,1572000,2291050,3077000,3855700,4552100,5273150]}}},{"name":"Dec","level":1057,"target":1522,"conditional":[1152,1242,1452,1532,1652],"best_quota":1074,"curves":{"fixed":{"mean":[375139,940470,1677505,2483233,3315248,4165870,5019828],"lo":[182000,378500,628000,900950,1172950,1479950,1826500],"hi":[545500,1857000,3454600,5021600,6479550,7829500,9151050]},"policy":{"mean":[293323,602541,914545,1228132,1542679,1860290,2175983],"lo":[122500,271000,455500,652500,861500,1075000,1299500],"hi":[462000,900000,1352500,1813100,2276550,2726050,3185550]},"conditional":{"mean":[293323,557647,828046,1100967,1370788,1645496,1918460],"lo":[122500,283000,447000,613500,787500,958500,1134000],"hi":[462000,769500,1285500,1925050,2483600,3007900,3486050]}}}]};
+
+    const MONTH_IX = 2;   // March: the month where the 1,200-slot yard is tightest
+    const RULE_STYLE = {
+      fixed:       { label: "1 · Fixed quota",   color: "#e24a2c", dash: "" },
+      policy:      { label: "2 · State policy",  color: "#f0a202", dash: "" },
+      conditional: { label: "3 · Reads the chain", color: "#2bb673", dash: "" },
+      manual:      { label: "Your manual week", color: "#ffffff", dash: "5 3" },
+    };
+    const ORDER = ["fixed", "policy", "conditional"];
+    let manualCurve = null;   // set when a manual week is completed
+    const hidden = new Set();  // series switched off from the legend
+
+    const SVGNS = "http://www.w3.org/2000/svg";
+    function el(tag, attrs, text) {
+      const n = document.createElementNS(SVGNS, tag);
+      for (const k in attrs) n.setAttribute(k, attrs[k]);
+      if (text != null) n.textContent = text;
+      return n;
+    }
+    const mm = (n) => "$" + (n / 1e6).toFixed(1) + "M";
+    const AXIS = { fill: "rgba(255,255,255,0.38)", "font-size": 12,
+                   "font-family": "Figtree,sans-serif" };
+
+    function drawComparison() {
+      const d = CMP.months[MONTH_IX], H = CMP.horizon, svg = $("cmpChart");
+      svg.textContent = "";
+      const X0 = 56, X1 = 1120, Y0 = 16, Y1 = 250;
+      const ymax = Math.max.apply(null, ORDER.map((k) => d.curves[k].hi[H - 1])) * 1.04;
+      const px = (t) => X0 + (X1 - X0) * t / (H - 1);
+      const py = (v) => Y1 - (Y1 - Y0) * v / ymax;
+
+      const step = Math.pow(10, Math.floor(Math.log10(ymax))) / 2;
+      for (let v = 0; v <= ymax; v += step) {
+        svg.appendChild(el("line", { x1: X0, y1: py(v), x2: X1, y2: py(v),
+          stroke: "rgba(255,255,255,0.07)" }));
+        svg.appendChild(el("text", Object.assign({ x: X0 - 8, y: py(v) + 4,
+          "text-anchor": "end" }, AXIS), "$" + (v / 1e6).toFixed(0) + "M"));
+      }
+      for (let t = 0; t < H; t++) {
+        svg.appendChild(el("text", Object.assign({ x: px(t), y: Y1 + 24,
+          "text-anchor": "middle" }, AXIS), "day " + (t + 1)));
+      }
+
+      /* Bands first, so the mean lines sit on top of them. The band is p10-p90
+         across the 20,000 weeks: the same rule can land anywhere inside it, which
+         is the point. Drawing means alone would sell a distribution as a number. */
+      for (const key of ORDER) {
+        if (hidden.has(key)) continue;
+        const c = d.curves[key];
+        const up = c.hi.map((v, t) => px(t).toFixed(1) + "," + py(v).toFixed(1));
+        const dn = c.lo.map((v, t) => px(t).toFixed(1) + "," + py(v).toFixed(1)).reverse();
+        // Outlined, not just filled: where three translucent bands overlap the
+        // edges are the only way to tell whose range you are looking at.
+        svg.appendChild(el("path", { d: "M" + up.join(" L") + " L" + dn.join(" L") + " Z",
+          fill: RULE_STYLE[key].color, "fill-opacity": 0.11,
+          stroke: RULE_STYLE[key].color, "stroke-opacity": 0.45, "stroke-width": 1 }));
+      }
+
+      const all = ORDER.map((k) => [k, d.curves[k].mean]);
+      if (manualCurve) all.push(["manual", manualCurve.cum]);
+      const series = all.filter((pr) => !hidden.has(pr[0]));
+      for (const pair of series) {
+        const key = pair[0], vals = pair[1], st = RULE_STYLE[key];
+        svg.appendChild(el("path", {
+          d: "M" + vals.map((v, t) => px(t).toFixed(1) + "," + py(v).toFixed(1)).join(" L"),
+          fill: "none", stroke: st.color, "stroke-width": 2.6,
+          "stroke-dasharray": st.dash, "stroke-linejoin": "round" }));
+        svg.appendChild(el("circle", { cx: px(H - 1), cy: py(vals[H - 1]), r: 4, fill: st.color }));
+        svg.appendChild(el("text", { x: px(H - 1) + 10, y: py(vals[H - 1]) + 4, fill: st.color,
+          "font-size": 13, "font-weight": 700, "font-family": "Figtree,sans-serif" },
+          mm(vals[H - 1])));
+      }
+
+      $("cmpLegend").innerHTML = all
+        .map((pr) => '<button type="button" class="lg-item' + (hidden.has(pr[0]) ? " off" : "") +
+                     '" data-key="' + pr[0] + '"><i style="background:' +
+                     RULE_STYLE[pr[0]].color + '"></i>' + RULE_STYLE[pr[0]].label + "</button>")
+        .join("") + '<span class="lg-item static"><i class="band"></i>p10\u2013p90 range</span>';
+
+      const f = d.curves.fixed.mean[H - 1], pol = d.curves.policy.mean[H - 1];
+      const cond = d.curves.conditional.mean[H - 1];
+      const pct = (a, b) => (100 * (1 - a / b)).toFixed(0) + "%";
+      $("cmpNote").innerHTML =
+        "Reading the yard saves <strong>" + pct(pol, f) + "</strong> against the best possible " +
+        "fixed quota (" + d.best_quota.toLocaleString() + " a day). Reading yesterday's capacity " +
+        "on top of that saves <strong>" + pct(cond, pol) + "</strong> more. " +
+        "But look at the shading: the fixed quota alone spans " + mm(d.curves.fixed.lo[H - 1]) +
+        " to " + mm(d.curves.fixed.hi[H - 1]) +
+        " depending on the week, so no rule here is reliably good." +
+        (manualCurve ? " Your own week came to <strong>" + mm(manualCurve.cum[H - 1]) +
+         "</strong>, though that is one week against averages of 20,000." : "");
+
+      $("sFixed").innerHTML = d.best_quota.toLocaleString() + "<small>trucks a day, always</small>";
+      $("sPolicy").innerHTML = d.target.toLocaleString() + "<small>target supply, then top up</small>";
+      const lo = Math.min.apply(null, d.conditional), hiC = Math.max.apply(null, d.conditional);
+      $("sCond").innerHTML = lo.toLocaleString() + "\u2013" + hiC.toLocaleString() +
+        "<small>target moves with yesterday</small>";
+      $("sCondCopy").innerHTML =
+        "Same idea, but the target shifts with the capacity state seen yesterday. After a severe " +
+        "day it aims at " + lo.toLocaleString() + "; after a surge, " + hiC.toLocaleString() +
+        ". A single number cannot be both.";
+
+      drawNext();
+      drawCTA();
+    }
+
+    /* Click a legend entry to drop that series. With three bands overlapping,
+       isolating one is the difference between a picture and a smear. */
+    function bindLegend() {
+      $("cmpLegend").onclick = (ev) => {
+        const btn = ev.target.closest ? ev.target.closest("[data-key]") : null;
+        if (!btn) return;
+        const k = btn.dataset.key;
+        hidden.has(k) ? hidden.delete(k) : hidden.add(k);
+        drawComparison();
+      };
+    }
+
+    /* The call to action. Four bars, each shorter than the last because it uses
+       information the one above threw away, ending at a floor of exactly zero.
+       Zero is not a stylisation: with capacity known in advance you supply exactly
+       that figure, so nothing idles and nothing spills. Everything above the floor
+       is therefore the price of uncertainty, and that framing is what motivates
+       solving the MDP rather than hand-tuning another rule. */
+    /* The ladder. Three measured rules, then the MDP as the row still to be
+       filled. Drawing perfect foresight as a bar was a mistake: at $0 it renders
+       as a sliver and reads like a rounding error rather than a floor. It is now
+       the zero mark the MDP row is aiming at. */
+    function drawCTA() {
+      const d = CMP.months[MONTH_IX], H = CMP.horizon, svg = $("ctaChart");
+      svg.textContent = "";
+      const rows = [
+        ["Best fixed quota", d.curves.fixed.mean[H - 1], "#e24a2c", "ignores everything"],
+        ["State policy", d.curves.policy.mean[H - 1], "#f0a202", "reads the yard"],
+        ["Reads the chain", d.curves.conditional.mean[H - 1], "#2bb673", "reads yesterday too"],
+      ];
+      const X0 = 190, X1 = 920, Y0 = 14, BH = 30, GAP = 18;
+      const max = rows[0][1];
+      const w = (v) => Math.max(2, (X1 - X0) * v / max);
+      const label = (x, y, fill, size, weight, text, anchor) =>
+        el("text", { x, y, fill, "font-size": size, "font-weight": weight,
+                     "text-anchor": anchor || "start",
+                     "font-family": "Figtree,sans-serif" }, text);
+
+      rows.forEach((r, i) => {
+        const y = Y0 + i * (BH + GAP);
+        svg.appendChild(label(X0 - 12, y + BH / 2 + 5, "#f2f4f6", 13, 700, r[0], "end"));
+        svg.appendChild(el("rect", { x: X0, y, width: w(r[1]), height: BH, rx: 5,
+          fill: r[2], "fill-opacity": 0.85 }));
+        svg.appendChild(label(X0 + w(r[1]) + 12, y + BH / 2 + 5, r[2], 13, 700, mm(r[1])));
+        svg.appendChild(label(X1 + 60, y + BH / 2 + 5, "rgba(255,255,255,0.4)", 12, 400, r[3]));
+      });
+
+      // The MDP row: same height as the rest, drawn as the target it still is.
+      const y = Y0 + rows.length * (BH + GAP);
+      const wc = w(rows[2][1]);
+      svg.appendChild(label(X0 - 12, y + BH / 2 + 5, "#7fe0b0", 13, 700, "MDP", "end"));
+      svg.appendChild(el("rect", { x: X0, y, width: wc, height: BH, rx: 5,
+        fill: "#7fe0b0", "fill-opacity": 0.08,
+        stroke: "#7fe0b0", "stroke-width": 1.5, "stroke-dasharray": "6 4" }));
+      svg.appendChild(el("path", {
+        d: `M${X0 + wc - 14} ${y + BH / 2} H${X0 + 14} M${X0 + 14} ${y + BH / 2} ` +
+           `l 8 -5 M${X0 + 14} ${y + BH / 2} l 8 5`,
+        stroke: "#7fe0b0", "stroke-width": 1.5, fill: "none" }));
+      svg.appendChild(label(X0 + wc + 12, y + BH / 2 + 5, "#7fe0b0", 13, 700,
+        "below " + mm(rows[2][1])));
+      svg.appendChild(label(X1 + 60, y + BH / 2 + 5, "#7fe0b0", 12, 400, "next deliverable"));
+
+      // the zero mark it is heading towards
+      const yBot = y + BH + 6;
+      svg.appendChild(el("line", { x1: X0, y1: Y0 - 6, x2: X0, y2: yBot,
+        stroke: "rgba(255,255,255,0.45)", "stroke-width": 2 }));
+      svg.appendChild(label(X0, yBot + 16, "rgba(255,255,255,0.5)", 12, 700,
+        "$0 \u2014 what perfect foresight would cost", "start"));
+
+      $("ctaNote").innerHTML =
+        "The best rule here still pays <strong>" + mm(rows[2][1]) + " a week</strong>, and all of " +
+        "it is uncertainty. Our next deliverable is the <strong>Markov decision process</strong>, " +
+        "solved across the full horizon. This number is its pass mark.";
+    }
+
+    function drawNext() {
+      const d = CMP.months[MONTH_IX], H = CMP.horizon;
+      $("nxFixed").innerHTML = mm(d.curves.fixed.mean[H - 1]) + "<small>best possible constant</small>";
+      $("nxPolicy").innerHTML = mm(d.curves.policy.mean[H - 1]) + "<small>reads the yard</small>";
+      $("nxCond").innerHTML = mm(d.curves.conditional.mean[H - 1]) + "<small>reads yesterday too</small>";
+    }
+
+
+    function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
+    function money(n) { return "$" + fmt(n); }
+
+    function level() { return MONTH_LEVEL[S.month]; }
+
+
+    function gauss() {
+      const u = Math.max(Math.random(), 1e-9), v = Math.random();
+      return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    }
+
+    /* Walk the fitted chain. The whole point of a transition matrix instead of
+       independent draws: from Severe there is a 58.9% chance of staying Severe
+       tomorrow, against 20% if capacity were i.i.d. Those runs are what fill the
+       yard and push trucks onto the highway. */
+    function nextCapState(current) {
+      return drawFrom(CAP_TRANSITIONS[current]);
+    }
+
+    /* Sample inside the state rather than using its mean, so the tails survive.
+       Rejection, not clamping: clamping would pile ~17% of the Severe state's
+       mass exactly on its upper edge and invent an atom the fit never had. */
+    function capacityFrom(state) {
+      const st = CAP_STATES[state];
+      let ratio = st.mean;
+      for (let i = 0; i < 100; i++) {
+        const draw = st.mean + st.sd * gauss();
+        if (draw >= st.lo && draw <= st.hi) { ratio = draw; break; }
+      }
+      return Math.round(level() * ratio);
+    }
+
+    /* Day 1 is drawn from the chain's STATIONARY distribution, not uniformly.
+       The fitted matrix is persistent, so its long-run occupancy is not 1/5 per
+       state, and starting uniform would bias the first day against the
+       precomputed comparison curves. Power iteration converges in a few dozen
+       steps for a matrix this small. */
+    const CAP_STATIONARY = (() => {
+      let p = CAP_STATES.map(() => 1 / CAP_STATES.length);
+      for (let it = 0; it < 500; it++) {
+        const q = p.map((_, j) => p.reduce((a, pi, i) => a + pi * CAP_TRANSITIONS[i][j], 0));
+        const sum = q.reduce((a, b) => a + b, 0);
+        p = q.map((v) => v / sum);
+      }
+      return p;
+    })();
+
+    function drawFrom(dist) {
+      let u = Math.random(), acc = 0;
+      for (let s = 0; s < dist.length; s++) {
+        acc += dist[s];
+        if (u <= acc) return s;
+      }
+      return dist.length - 1;
+    }
+
+    function newCapPath() {
+      const states = [drawFrom(CAP_STATIONARY)];
+      for (let t = 1; t < HORIZON; t++) states.push(nextCapState(states[t - 1]));
+      return states;
+    }
+
+    function newPaths() {
+      S.pathState = newCapPath();
+      S.pathDem = S.pathState.map(capacityFrom);
+      S.idx = 0;
+    }
+
+    /* One-day cost-minimising supply per month, found by grid search over the
+       fitted capacity distribution. Runs 1.30x to 1.44x the month level: aiming
+       deliberately long, because an idle slot costs 16x a truck held overnight.
+       A myopic target, not the multi-stage optimum -- finding that is the job of
+       the MDP the study still has to solve.
+
+       Read straight off CMP so the opening bid here and the "state policy" curve
+       in the comparison below are provably the same number. Keeping a second
+       hand-copied array was how 3,213 / 3,215 / 3,218 all ended up on one page. */
+    function targetSupply() { return CMP.months[S.month].target; }
+
+    /* Opening bid only. The run is manual, so this is a starting point the player
+       moves off, not a rule being executed on their behalf. */
+    function suggestedAdmit() { return Math.max(0, targetSupply() - S.yard); }
+
+    /* There is always another truck at the gate. A staging yard exists because more
+       trucks want in than the terminal can take, so truck supply is not what runs
+       out: admission is. Capping arrivals only added a number we would have to
+       defend, and it moved the seven-day cost by at most 0.4M out of 5-12M. */
+    function waiting() { return Infinity; }
+
+    /* Two rules that together create the whole trade-off.
+
+       1. YARD_CAP is a STOCK, not a flow. The yard holds 1,200 trucks at once but
+          turns over ~1.5x a day, so far more than 1,200 pass through. Capping
+          daily entry at 1,200 would be violated on 83% of observed days and would
+          say the port cannot operate. The limit binds on what is still parked at
+          midnight.
+
+       2. Overflow is caused by admitting TOO MANY, not too few. Per the proposal:
+          "admit too many and the yard saturates: the overflow spills onto public
+          highways". A truck we hold at the gate is not on the city's roads, it
+          waits offsite and returns. A truck we let in that then does not fit is.
+
+       Charging held-back trucks $3,000 makes admitting strictly dominant and the
+       problem degenerate: we tested it, "admit everything" wins every time. The
+       attribution below is what gives the problem its tension, and it is the
+       first thing to confirm with the operator. */
+    function preview(admitIntent) {
+      const wait = waiting();
+      const entered = admitIntent;                  // never overruled by supply
+      const turnedAway = 0;
+      const supply = S.yard + entered;
+      const demand = S.demand;
+      if (demand == null) {
+        return { wait, entered, turnedAway, spill: null,
+                 supply, demand: null, processed: null, idle: null, yardEnd: null };
+      }
+      const processed = Math.min(demand, supply);
+      const idle = Math.max(0, demand - supply);
+      const rawEnd = supply - processed;            // what wants to stay overnight
+      const spill = Math.max(0, rawEnd - YARD_CAP); // does not fit -> public roads
+      const yardEnd = rawEnd - spill;
+      return { wait, entered, turnedAway, spill, supply, demand, processed, idle, yardEnd };
+    }
+
+    function toast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => t.classList.remove("show"), 2400);
+    }
+
+    function drawIcons(gId, count, x0, y0, cols, color) {
+      const g = $(gId);
+      g.innerHTML = "";
+      const n = Math.min(18, Math.ceil(count / 40));
+      for (let i = 0; i < n; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        r.setAttribute("x", x0 + col * 34);
+        r.setAttribute("y", y0 + row * 28);
+        r.setAttribute("width", 24);
+        r.setAttribute("height", 12);
+        r.setAttribute("rx", 3);
+        r.setAttribute("fill", color);
+        g.appendChild(r);
+      }
+    }
+
+    function setPipeline(active, vals) {
+      document.querySelectorAll(".pipe-step").forEach((el, i) => {
+        el.classList.toggle("active", i === active);
+      });
+      $("pArrivals").textContent = vals.arrivals;
+      $("pGate").textContent = vals.gate;
+      $("pEnter").textContent = vals.enter;
+      $("pServe").textContent = vals.serve;
+      $("pExit").textContent = vals.exit;
+    }
+
+    function buildTimeline() {
+      const tl = $("timeline");
+      tl.innerHTML = "";
+      for (let i = 1; i <= HORIZON; i++) {
+        const d = document.createElement("div");
+        d.className = "day-dot";
+        /* Drive this off the flag, not off i < S.day. The old test never fired
+           for day 7, so the last day of the week silently lost its verdict. */
+        if (S.dayFlags[i - 1]) {
+          d.classList.add("done", S.dayFlags[i - 1]);
+        } else if (i === S.day) {
+          d.classList.add("now");
+        }
+        tl.appendChild(d);
+      }
+    }
+
+    function updateBalance(p) {
+      /* One denominator for every phase, or the supply bar would jump the moment
+         capacity is revealed and the two bars would not be comparable. The month
+         target is the natural yardstick: it is the supply the day is aiming at. */
+      const max = Math.max(targetSupply(), p.supply || 0, p.demand || 0, 1) * 1.1;
+      if (S.phase === "decide") {
+        // supply after intended gate still estimable; demand hidden
+        const est = preview(S.admitIntent);
+        $("barSupply").style.width = Math.min(100, (est.supply / max) * 100) + "%";
+        $("barDemand").style.width = "0%";
+        $("lblSupply").textContent = fmt(est.supply);
+        $("lblDemand").textContent = "???";
+        $("balNote").innerHTML = `Supply would be <strong>${fmt(est.supply)}</strong> — ${fmt(S.yard)} in the yard plus ${fmt(est.entered)} let in.`;
+      } else {
+        $("barSupply").style.width = Math.min(100, (p.supply / max) * 100) + "%";
+        $("barDemand").style.width = Math.min(100, (p.demand / max) * 100) + "%";
+        $("lblSupply").textContent = fmt(p.supply);
+        $("lblDemand").textContent = fmt(p.demand);
+        if (p.idle > 0) {
+          $("balNote").innerHTML = `<strong>Too few.</strong> ${fmt(p.idle)} slots ran empty × $8,000.`;
+        } else if (p.spill > 0) {
+          $("balNote").innerHTML = `<strong>Too many.</strong> ${fmt(p.spill)} did not fit × $3,000.`;
+        } else {
+          $("balNote").innerHTML = `<strong>Good call.</strong> ${fmt(p.yardEnd)} stay overnight × $500.`;
+        }
+      }
+    }
+
+    function paint() {
+      /* preview() reads S.yard, and settle() has already advanced S.yard to
+         yardEnd by the time we repaint. Recomputing here would describe a day
+         that never happened (supply = yardEnd + admitted). Once the day is
+         closed the frozen record in S.last IS the day. */
+      const p = S.phase === "settle"
+        ? S.last
+        : preview(S.phase === "decide" ? S.admitIntent : (S.last?.admitIntent ?? S.admitIntent));
+
+      $("hudDay").textContent = String(S.day);
+      const tot = S.totals.idle + S.totals.overflow + S.totals.queue;
+      $("hudTotal").innerHTML = `Total <b>${money(tot)}</b>`;
+      $("cIdle").textContent = money(S.totals.idle);
+      $("cOverflow").textContent = money(S.totals.overflow);
+      $("cQueue").textContent = money(S.totals.queue);
+
+      // show highway including today's arrivals as "outside"
+      if (S.phase === "decide") $("svgHwy").textContent = "always full";
+      else if (S.phase === "reveal") $("svgHwy").textContent = fmt(p.spill ?? 0) + " spilled";
+      else $("svgHwy").textContent = fmt(S.last?.spill ?? 0) + " spilled";
+
+      $("svgArriv").textContent = "more than we can take";
+      $("svgAdmit").textContent = fmt(S.phase === "decide" ? S.admitIntent : (S.last?.admitIntent ?? S.admitIntent));
+      $("svgFree").textContent = `overnight room: ${fmt(Math.max(0, YARD_CAP - S.yard))}`;
+      $("svgYard").textContent = `${fmt(S.yard)} / ${fmt(YARD_CAP)}`;
+      $("svgExit").textContent = S.last?.processed != null && S.phase !== "decide" ? fmt(S.last.processed) : "0";
+
+      if (S.phase === "decide") {
+        $("capFog").classList.remove("hidden");
+        $("svgDemand").textContent = "???";
+        $("svgDemandSub").textContent = "capacity (hidden)";
+        $("svgSupply").textContent = `est. supply: ${fmt(p.supply)}`;
+      } else {
+        $("capFog").classList.add("hidden");
+        $("svgDemand").textContent = fmt(S.demand);
+        $("svgDemandSub").textContent = "capacity today";
+        $("svgSupply").textContent = `supply: ${fmt(p.supply)}`;
+      }
+
+      drawIcons("gHwy", S.phase === "decide" ? 900 : (S.last?.spill ?? 0), 55, 170, 3, "#e24a2c");
+      drawIcons("gYard", S.yard, 370, 160, 5, "#1c2430");
+      if (S.phase !== "decide" && S.demand != null) {
+        drawIcons("gTerm", S.demand, 630, 170, 5, p.idle > 0 ? "#3d8bfd" : "#2bb673");
+        drawIcons("gExit", S.last?.processed || 0, 890, 170, 4, "#3d8bfd");
+      } else {
+        $("gTerm").innerHTML = "";
+        $("gExit").innerHTML = "";
+      }
+
+      // Capacity state is hidden while deciding: that is the whole problem.
+      const st = S.pathState[S.idx];
+      $("hudCapState").textContent =
+        S.phase === "decide"
+          ? "Capacity state · hidden"
+          : `Capacity state · ${CAP_STATES[st].label}`;
+      $("hudCapState").className =
+        S.phase !== "decide" && st <= 1 ? "pill warn" : "pill";
+
+      // pipeline numbers
+      if (S.phase === "decide") {
+        setPipeline(1, {
+          arrivals: "∞",
+          gate: fmt(S.admitIntent),
+          enter: fmt(S.admitIntent),
+          serve: "???",
+          exit: "—",
+        });
+        $("hudPhase").textContent = "Your call (capacity hidden)";
+        $("hudPhase").className = "pill warn";
+        $("phaseEyebrow").textContent = "Step 1 of 3 · your call";
+        $("consoleTitle").textContent = "How many do you let in?";
+        $("consoleCopy").innerHTML =
+          `The queue at the gate never runs out; <strong>${fmt(S.yard)}</strong> are already in the yard. Let in too few and slots run empty at $8,000. Let in too many and they spill past ${fmt(YARD_CAP)} tonight at $3,000.`;
+        $("btnPrimary").textContent = "Lock gate";
+        $("btnPrimary").disabled = false;
+        $("mismatch").hidden = true;
+      } else if (S.phase === "reveal") {
+        setPipeline(3, {
+          arrivals: "∞",
+          gate: fmt(p.wait),
+          enter: fmt(p.entered),
+          serve: `${fmt(p.supply)} vs ${fmt(p.demand)}`,
+          exit: fmt(p.processed),
+        });
+        $("hudPhase").textContent = p.idle > 0 ? "Not enough trucks" : "Capacity revealed";
+        $("hudPhase").className = p.idle > 0 ? "pill warn" : "pill";
+        $("phaseEyebrow").textContent = "Step 2 of 3 · capacity revealed";
+        $("consoleTitle").textContent = `Capacity ${fmt(p.demand)} · supply ${fmt(p.supply)}`;
+        $("consoleCopy").innerHTML = p.idle > 0
+          ? `Let in ${fmt(p.entered)}. Supply ${fmt(p.supply)} against capacity ${fmt(p.demand)} → <strong>${fmt(p.idle)} empty slots</strong>. Too few.`
+          : `Let in ${fmt(p.entered)}. Supply covered capacity${p.spill > 0 ? `, but <strong>${fmt(p.spill)}</strong> did not fit` : " and nothing spilled"}.`;
+        $("btnPrimary").textContent = "Run exits & settle";
+        const box = $("mismatch");
+        box.hidden = false;
+        if (p.idle > 0) {
+          box.className = "mismatch short";
+          box.innerHTML = `<b>Idle:</b> terminals wanted ${fmt(p.demand)}, you offered ${fmt(p.supply)} → ${fmt(p.idle)} × $8,000 = <b>${money(p.idle * COST.idle)}</b>`;
+        } else if (p.spill > 0) {
+          box.className = "mismatch over";
+          box.innerHTML = `<b>Spilled:</b> ${fmt(p.spill)} × $3,000 = <b>${money(p.spill * COST.overflow)}</b>`;
+        } else {
+          box.className = "mismatch ok";
+          box.innerHTML = `<b>Clean match:</b> no idle, nobody left outside. Yard overnight still costs $500 each.`;
+        }
+      } else {
+        setPipeline(4, {
+          arrivals: "∞",
+          gate: fmt(S.last.wait),
+          enter: fmt(S.last.entered),
+          serve: fmt(S.last.processed),
+          exit: fmt(S.last.processed),
+        });
+        $("hudPhase").textContent = "Day closed";
+        $("hudPhase").className = "pill";
+        $("phaseEyebrow").textContent = "Step 3 of 3 · day closed";
+        $("consoleTitle").textContent = `${fmt(S.last.processed)} processed · ${fmt(S.yard)} left in the yard`;
+        $("consoleCopy").innerHTML =
+          `${fmt(S.last.idle)} empty slots · ${fmt(S.last.spill)} spilled · ${fmt(S.yard)} overnight. Tomorrow starts from here.`;
+        $("btnPrimary").textContent = S.day >= HORIZON ? "Horizon complete" : "Next day";
+        $("btnPrimary").disabled = false;
+      }
+
+      const locked = S.phase !== "decide";
+      $("decAdmit").disabled = locked;
+      $("incAdmit").disabled = locked;
+      $("admitNum").innerHTML = `${fmt(S.admitIntent)}<small>trucks let in today</small>`;
+
+      updateBalance(p);
+      buildTimeline();
+    }
+
+    function lockGate() {
+      S.demand = S.pathDem[S.idx];
+      const p = preview(S.admitIntent);
+      S.last = { admitIntent: S.admitIntent, ...p, wait: p.wait };
+      S.phase = "reveal";
+      toast(`Let in ${fmt(p.entered)}. Capacity was ${fmt(S.demand)}.`);
+      paint();
+    }
+
+    function settle() {
+      const p = preview(S.last.admitIntent);
+      S.totals.idle += p.idle * COST.idle;
+      S.totals.overflow += p.spill * COST.overflow + p.turnedAway * REFUSAL_COST;
+      S.totals.queue += p.yardEnd * COST.queue;
+      S.last = { admitIntent: S.last.admitIntent, ...p, wait: p.wait };
+      S.yard = p.yardEnd;
+      S.phase = "settle";
+      let flag = "ok";
+      if (p.idle >= 200) flag = "idle-heavy";
+      if (p.spill >= 200 || p.idle >= 400) flag = "bad";
+      S.dayFlags[S.day - 1] = flag;
+      S.cum[S.day - 1] = S.totals.idle + S.totals.overflow + S.totals.queue;
+      if (S.day === HORIZON) {
+        // One path against curves averaged over 20,000. Say so rather than imply
+        // the comparison is like for like.
+        manualCurve = { month: S.month, cum: S.cum.slice() };
+        drawComparison();
+        // The week total supersedes the day verdict; firing both would just
+        // overwrite the first toast before anyone read it.
+        toast(`Your week: ${money(S.cum[HORIZON - 1])}. Drawn on the chart above.`);
+      } else {
+        toast(
+          p.idle > 0
+            ? `${fmt(p.idle)} empty slots × $8k`
+            : p.spill > 0
+              ? `${fmt(p.spill)} spilled × $3k`
+              : `${fmt(p.processed)} processed, nothing wasted`
+        );
+      }
+      paint();
+    }
+
+    function nextDay() {
+      if (S.day >= HORIZON) { toast("7 days done."); stopAuto(); return; }
+      S.day += 1;
+      S.idx += 1;
+      S.phase = "decide";
+      S.demand = null;
+      S.last = null;
+      S.admitIntent = suggestedAdmit();
+      // arrivals for new day applied in paint via path
+      toast(`Day ${S.day}. Yard holds ${fmt(S.yard)} from last night.`);
+      paint();
+    }
+
+    function primary() {
+      if (S.phase === "decide") lockGate();
+      else if (S.phase === "reveal") settle();
+      else nextDay();
+    }
+
+    function stopAuto() {
+      if (S.auto) { clearInterval(S.auto); S.auto = null; $("btnAuto").textContent = "Auto-play"; }
+    }
+
+    function reset(keep = false) {
+      stopAuto();
+      if (!keep) newPaths();
+      S.day = 1; S.idx = 0; S.phase = "decide";
+      S.yard = 700; S.demand = null; S.last = null;
+      S.totals = { idle: 0, overflow: 0, queue: 0 }; S.dayFlags = []; S.cum = [];
+      S.admitIntent = suggestedAdmit();
+      /* A fresh week invalidates the last one. Leaving the dashed "your manual
+         week" line on the chart would show a result the player can no longer
+         reconcile with anything on screen. */
+      if (!keep && manualCurve) { manualCurve = null; drawComparison(); }
+      paint();
+    }
+
+
+    $("decAdmit").onclick = () => { if (S.phase === "decide") { S.admitIntent = Math.max(0, S.admitIntent - ADMIT_STEP); paint(); } };
+    $("incAdmit").onclick = () => { if (S.phase === "decide") { S.admitIntent = Math.min(ADMIT_MAX, S.admitIntent + ADMIT_STEP); paint(); } };
+    $("btnPrimary").onclick = primary;
+    $("btnReset").onclick = () => reset(false);
+    $("btnAuto").onclick = () => {
+      if (S.auto) { stopAuto(); return; }
+      $("btnAuto").textContent = "Pause";
+      S.auto = setInterval(primary, 1200);
+    };
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") $("decAdmit").click();
+      if (e.key === "ArrowRight") $("incAdmit").click();
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); primary(); }
+    });
+
+    newPaths();
+    reset(true);
+    drawComparison();
+    bindLegend();
+  </script>
+</body>
+</html>
